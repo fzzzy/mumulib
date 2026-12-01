@@ -136,6 +136,12 @@ Create `pages/greeting/greeting-editor.sfc.html`:
 - The component never changes the greeting itself. It asks its owner, with
   `this.emit('change', ...)`.
 
+The component is a standard web component. `mumuElement` turns the class
+into a custom element, and `main.ts` registers it with
+`customElements.define`, in the next section. You don't have to use `Mumu`:
+a page can use any custom element. `data-prop` sets the element's
+properties, and `data-on` listens for its events.
+
 ## Write the page
 
 The page is an app. Its `<body>` is the app's template. Create
@@ -191,9 +197,10 @@ await sync.bind('greeting', '/greeting')
 
 - `sync.bind('greeting', '/greeting')` fetches the greeting into the app's
   state. It fetches it again each time the server announces a change.
-- `change` sends the new text to the server and does nothing else. The page
-  shows the new text when the server announces the change, the same way it
-  shows anyone else's.
+- `change` sends the new text to the server and does nothing else. The
+  server automatically announces the URL of every successful `POST`, `PUT`,
+  `PATCH`, or `DELETE` on its event source. `sync.bind` then `GET`s that URL
+  again to update the page's state.
 - The `text` getter gives the template the greeting's text.
 
 ## Configure Vite
@@ -228,7 +235,8 @@ export default defineConfig({
 ## Run the app in development
 
 In development, Vite serves the page's code and reloads it as you edit.
-Python asks Vite for the page, so you only open the Python server.
+All requests go through the Python server, which proxies the page and its
+code to Vite.
 
 1. Start Vite:
 
