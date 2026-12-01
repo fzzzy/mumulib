@@ -17,8 +17,6 @@ class TestGreeting(unittest.TestCase):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         base = Path(directory.name).resolve()
-        # A fake build of the page, like the one make pages creates, and a
-        # separate greeting with its own data folder for this test
         vite = base / "build"
         (vite / "greeting").mkdir(parents=True)
         (vite / "greeting" / "index.html").write_text("<h1>Greeting</h1>")

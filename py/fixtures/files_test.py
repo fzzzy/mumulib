@@ -8,7 +8,6 @@ from mumulib.mumutypes import Message
 
 
 def get(path: str, method: str = "GET") -> tuple[int, bytes, bytes]:
-    """The status, Content-Type and body of one request to the example."""
     sent: list[Message] = []
 
     async def send(message: Message) -> None:
@@ -57,7 +56,6 @@ class TestFiles(unittest.TestCase):
         self.assertEqual((status, content_type), (200, b"text/html; charset=UTF-8"))
         for name in ("hello.txt", "pixel.png", "style.css"):
             self.assertIn(f'<a href="/static/{name}">{name}</a>'.encode(), body)
-        # and as data, by its name
         status, content_type, body = get("/static.json")
         self.assertEqual(
             (status, content_type), (200, b"application/json; charset=UTF-8")
@@ -106,5 +104,4 @@ class TestNestedData(unittest.TestCase):
         status, content_type, body = get("/data/page.html")
         self.assertEqual((status, content_type), (200, b"text/html; charset=UTF-8"))
         self.assertEqual(body.strip(), b"<h1>A page</h1><p>Markup, in a dict.</p>")
-        # Markup is HTML alone
         self.assertEqual(get("/data/page.txt")[0], 404)

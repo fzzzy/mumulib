@@ -30,8 +30,8 @@ from typing import Any, cast
 
 logger = logging.getLogger(__name__)
 
-# The public API: Checking data against a shape, and what is raised when it
-# does not fit or the shape itself is wrong.
+# The public API: checking data against a shape, and the exceptions raised
+# when the data doesn't fit or the shape itself is wrong.
 __all__ = [
     "is_shaped",
     "make_shape",
@@ -52,8 +52,9 @@ SCALAR_TYPES: list[type] = [int, float, str, bool]
 
 
 def _type_of(obj: object) -> type[Any]:
-    # type() of an Any-typed value is type[Unknown] to pyright; going through
-    # object gives type[object], which is honest and assignable to type[Any].
+    # Pyright sees type() of an Any-typed value as type[Unknown]. Going
+    # through object gives type[object], which is accurate and assignable to
+    # type[Any].
     return type(obj)
 
 
@@ -78,7 +79,7 @@ class PredicateMismatch(ShapeMismatch):
 
 
 def is_shaped(thing: Any, shape: Any) -> bool:
-    """Check if `thing` matches the given `shape` without raising exceptions.
+    """Check whether `thing` matches `shape`, without raising exceptions.
 
     This function validates that `thing` has the structure and types defined
     by `shape`. If `thing` is shaped correctly, it returns True. If not, it
@@ -198,12 +199,13 @@ def _would_retain_shape_exc(shape: Any, data: Any, segs: list[str], leaf: Any) -
 
     seg = segs[0]
 
-    # Navigate based on shape type. isinstance() cannot recover the type
-    # parameters of an Any-typed container, so each branch casts to Any items.
+    # Navigate based on the shape's type. isinstance() can't recover the type
+    # parameters of an Any-typed container, so each branch casts its items to
+    # Any.
     if isinstance(shape, dict):
         shape = cast(dict[Any, Any], shape)
         # If seg matches a key in shape, use that subtype
-        # If not, but str is a key in shape, treat it as a fallback wildcard
+        # Otherwise, if str is a key in shape, use it as a wildcard
         if seg in shape:
             subshape = shape[seg]
         elif str in shape:
@@ -217,7 +219,7 @@ def _would_retain_shape_exc(shape: Any, data: Any, segs: list[str], leaf: Any) -
         if isinstance(data, dict):
             subdata = cast(dict[Any, Any], data).get(seg, "")
         else:
-            # The shape expects a dict-like structure, but data is not a dict
+            # The shape expects a dict, but data isn't one
             raise ShapeMismatch(
                 f"Expected dict-like data at segment '{seg}', got {type(data)}"
             )
@@ -270,8 +272,8 @@ def _would_retain_shape_exc(shape: Any, data: Any, segs: list[str], leaf: Any) -
 
         _would_retain_shape_exc(subshape, subdata, segs[1:], leaf)
     else:
-        # If we reached a scalar or exact-match shape but still have segments,
-        # it means the data is deeper than the shape. This should fail.
+        # A scalar or exact-match shape with segments left over means the
+        # path goes deeper than the shape allows, so it fails.
         raise ShapeMismatch(
             f"Extra segments {segs} not supported by shape {shape}"
         )  # TODO
@@ -281,8 +283,8 @@ def would_retain_shape(
     shape: Any, data: Any, segs: list[str], leaf: Any, debug: bool = False
 ) -> bool:
     """
-    Check if inserting `leaf` at the path described by `segs` in `data` would still
-    produce a structure matching `shape`.
+    Check whether inserting `leaf` at the path `segs` in `data` would still
+    match `shape`.
 
     This function navigates `data` following the path segments in `segs`. If `shape`
     is a dict, `str` keys in `shape` act as a wildcard fallback if the exact segment

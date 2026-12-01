@@ -1,8 +1,10 @@
-"""XML: a dict as XML, for the readers that read it best -- language models.
+"""Render a dict as XML, a format that language models read well.
+
+For example, this state of a Person resource:
 
     {"name": "Ada", "age": 3, "tags": ["a", "b"], "ok": true, "x": null}
 
-as a Person's state, at /people/ada.xml, is
+is served at /people/ada.xml as:
 
     <?xml version="1.0" encoding="UTF-8"?>
     <Person type="object">
@@ -16,15 +18,17 @@ as a Person's state, at /people/ada.xml, is
       <x type="null"/>
     </Person>
 
-Each key is an element's name, as the common JSON-to-XML convention writes
-it, and each element says its type, by JSON's name for it (design/xml.md).
-A key that is no element name -- 1st, a b, 0 -- is <entry key="1st">. The
-root is named by what the document is: a resource's or a persist's class,
-or dict for a plain one. A list's elements are <item>s.
+Each key becomes an element name, following the common JSON-to-XML
+convention, and each element has a type attribute with the JSON type name
+(see design/xml.md). A key that isn't a valid element name, such as 1st,
+"a b", or 0, becomes <entry key="1st">. The root element is named after the
+document's source: the class of a resource or persist, or "dict" for a
+plain dict. List items become <item> elements.
 
-Only a dict is XML -- a plain dict, a resource's state, a persist's document
--- and anything else at .xml is not found. A resource or a persist inside a
-plain dict is the URL of its own, a string, as in JSON: of its .xml.
+Only a dict can be rendered: a plain dict, a resource's state, or a
+persist's document. Anything else at .xml returns Not Found. A resource or
+persist inside a plain dict is rendered as the URL of its own .xml, a
+string, just as in JSON.
 """
 
 import re
@@ -39,12 +43,13 @@ from mumulib.producers import add_producer, container_url, custom_serializer
 
 __all__ = ["XmlOf"]
 
-# An element's name: a letter or underscore, then letters, digits, _ . -;
-# never xml in any case, which XML keeps for itself. Conservative: a key
-# that is any other XML name is written as an <entry> too.
+# A valid element name: a letter or underscore, then letters, digits, _, .,
+# or -, and never starting with "xml" in any case, which XML reserves. This
+# is stricter than XML requires, so some valid XML names still become
+# <entry> elements.
 _NAME = re.compile(r"(?!(?i:xml))[A-Za-z_][A-Za-z0-9_.-]*\Z")
 
-# What XML 1.0 cannot hold, even as a character reference
+# Characters that XML 1.0 can't contain, even as character references
 _UNWRITABLE = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f￾￿]")
 
 
@@ -65,7 +70,7 @@ def _text(value: str) -> str:
 
 
 def _element(key: str, value: Any, indent: str) -> list[str]:
-    """The lines of one element, key's, holding value."""
+    """Return the lines of the element named key that holds value."""
     if isinstance(value, (dict, MappingProxyType)):
         entries = cast(dict[Any, Any], value).items()
         return _container(key, "object", [(str(k), v) for k, v in entries], indent)
@@ -81,7 +86,7 @@ def _element(key: str, value: Any, indent: str) -> list[str]:
     elif isinstance(value, str):
         text, kind = _text(value), "string"
     else:
-        # A type given a JSON form is that form; anything else, an error
+        # Use the type's JSON form if it has one. Other types raise an error.
         return _element(key, custom_serializer(value), indent)
     return [f"{indent}{_open(key, kind)}>{text}{_close(key)}"]
 
@@ -99,14 +104,18 @@ def _container(
 
 
 def to_xml(document: Any, root: str) -> str:
-    """document, a dict, as an XML document whose root element is root."""
+    """Render document, a dict, as an XML document with a root element
+    named root."""
     lines = ['<?xml version="1.0" encoding="UTF-8"?>', *_element(root, document, "")]
     return "\n".join(lines) + "\n"
 
 
 class XmlOf:
-    """A document to be XML, with the name of its root: what a resource or a
-    persist answers .xml with, its state named by its class."""
+    """A document to render as XML, with the name of its root element.
+
+    Resources and persists return this for .xml, with the root named after
+    their class.
+    """
 
     def __init__(self, document: Any, root: str) -> None:
         self.document = document

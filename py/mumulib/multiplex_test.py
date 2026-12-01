@@ -1,6 +1,3 @@
-"""The event stream hub, over HTTP, against a server of the tests' own: two
-EventSources, a JSON resource, and a stream or two written by hand."""
-
 import asyncio
 import socket
 import tempfile
@@ -31,7 +28,6 @@ weather = EventSource()
 
 
 async def by_hand(scope: Scope, receive: Receive, send: Send, body: bytes) -> None:
-    """A stream that says body, and ends."""
     await send(
         {
             "type": "http.response.start",
@@ -43,16 +39,11 @@ async def by_hand(scope: Scope, receive: Receive, send: Send, body: bytes) -> No
 
 
 def outer(inner: Any, loops: list[asyncio.AbstractEventLoop]) -> Any:
-    """The tests' server: two streams of its own, and the app; and its event
-    loop, kept as it starts, to put on its EventSources in, as put must be."""
 
     async def app(scope: Scope, receive: Receive, send: Send) -> None:
         if not loops:
             loops.append(asyncio.get_running_loop())
         if scope["type"] == "http" and scope["path"] == "/named.sse":
-            # Named events, a comment, an event of two lines, one with no
-            # data, an id, a retry: that is no number and then a short one:
-            # it ends, and is subscribed to again
             await by_hand(
                 scope,
                 receive,
@@ -79,8 +70,6 @@ def free_port() -> int:
 
 
 class Served:
-    """The tests' server, in a thread of its own, its hub naming origins."""
-
     def __init__(self, port: int | None = None, origins: tuple[str, ...] = ()) -> None:
         self.port = port or free_port()
         self.loops: list[asyncio.AbstractEventLoop] = []
@@ -102,7 +91,6 @@ class Served:
             time.sleep(0.02)
 
     async def put(self, source: EventSource, item: Any) -> None:
-        """item put on source once the hub is listening to it."""
         for _ in range(250):
             if source.listeners:
                 break
@@ -119,7 +107,6 @@ class Served:
 
 
 async def read(lines: Any, count: int, wait: float = 5) -> list[tuple[str, str]]:
-    """The next count events a page hears: each its name and its data."""
     found: list[tuple[str, str]] = []
     name, data = "", list[str]()
 
@@ -178,7 +165,6 @@ class TestTheHub(unittest.IsolatedAsyncioTestCase):
         )
         lines = response.aiter_lines()
         opened = await read(lines, 4)
-        # Each opened, and each EventSource's own first ping
         self.assertCountEqual(
             opened,
             [
@@ -207,7 +193,6 @@ class TestTheHub(unittest.IsolatedAsyncioTestCase):
                 ("named.sse open", ""),
                 ("named.sse turn", "{}"),
                 ("named.sse message", "one\ntwo"),
-                # Ended, and subscribed to again after its retry: of 50ms
                 ("named.sse open", ""),
                 ("named.sse turn", "{}"),
                 ("named.sse message", "one\ntwo"),
@@ -238,8 +223,6 @@ class TestTheHub(unittest.IsolatedAsyncioTestCase):
         )
 
     async def test_another_origin_is_refused_unless_named(self) -> None:
-        # localhost and 127.0.0.1 are other origins to each other, as a
-        # browser has them
         elsewhere = f"http://localhost:{self.served.port}/news.sse"
         response = await self.stream(elsewhere, f"{HUB.lstrip('/')}?topic=news.sse")
         heard = await read(response.aiter_lines(), 2)
@@ -279,9 +262,6 @@ class TestTheHub(unittest.IsolatedAsyncioTestCase):
 
 class TestAnotherOrigin(unittest.IsolatedAsyncioTestCase):
     async def test_a_named_origin_is_reached_without_the_pages_cookie(self) -> None:
-        # The same server, named for its other origin -- localhost, where the
-        # page asked 127.0.0.1 -- allowed, but not sent the page's cookie,
-        # which is its own server's
         port = free_port()
         served = Served(port, origins=(f"http://localhost:{port}",))
         try:
@@ -313,7 +293,6 @@ class TestAnotherOrigin(unittest.IsolatedAsyncioTestCase):
                         f"http://127.0.0.1:{served.port}{HUB}?topic={topic}&topic=news.sse",
                     )
                     response = await client.send(request, stream=True)
-                    # Only the reachable one is heard: the other says no error
                     heard = await read(response.aiter_lines(), 2)
                     await response.aclose()
             self.assertEqual(heard, [("news.sse open", ""), ("news.sse ping", "{}")])

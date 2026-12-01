@@ -16,7 +16,6 @@ from mumulib.tags import Markup, parse_template
 
 
 def call(root, method, path, body=None, data: str | Path = "var/data"):
-    """The status, headers and body of one request to root, published."""
     sent = []
 
     async def send(message):
@@ -49,8 +48,6 @@ class Site(Resource):
 
 
 class Typed(Resource):
-    """Answers each type in its own way, from request."""
-
     async def handle_GET(self, request):
         if request["extension"] == "json":
             return {"type": request["content_type"]}
@@ -58,8 +55,6 @@ class Typed(Resource):
 
 
 class Guestbook(Resource):
-    """Takes POSTs, and nothing else but GET."""
-
     def __init__(self):
         super().__init__()
         self.entries = []
@@ -78,7 +73,6 @@ class TestChildren(unittest.TestCase):
         self.assertEqual(call(root, "GET", "/")[2], b"<h1>Home</h1>")
         self.assertEqual(call(root, "GET", "/profile.html")[2], b"<h1>A profile</h1>")
         self.assertEqual(call(root, "GET", "/profile/name.txt")[2], b"Ada")
-        # A child is anything publishable: here a dict
         self.assertEqual(json.loads(call(root, "GET", "/notes.json")[2]), {"a": 1})
 
     def test_only_child_attributes_are_children(self):
@@ -94,10 +88,8 @@ class TestRender(unittest.TestCase):
         status, headers, body = call(root, "GET", "/profile.html")
         self.assertEqual((status, body), (200, b"<h1>A profile</h1>"))
         self.assertEqual(headers[b"content-type"], b"text/html; charset=UTF-8")
-        # A template is HTML, and only HTML: as anything else, not found
         for path in ("/profile.txt", "/profile.css"):
             self.assertEqual(call(root, "GET", path)[0], 404)
-        # As JSON it is its state: none, given none
         _, _, body = call(root, "GET", "/profile.json")
         self.assertEqual(json.loads(body), {})
 
@@ -136,8 +128,6 @@ class TestMethods(unittest.TestCase):
 
 
 class Box(Resource):
-    """Holds one value, and answers every write to it itself."""
-
     def __init__(self):
         super().__init__()
         self.value = "empty"
@@ -166,12 +156,7 @@ class Box(Resource):
 
 
 class TestInContainers(unittest.TestCase):
-    """A container hands a resource every method at its URL, and writes
-    nothing itself: the resource is still there after a PUT or a DELETE."""
-
     def places(self):
-        """(container, root, the resource's URL in it, a way to get it back),
-        each with a resource of its own"""
         dict_root = {"box": Box()}
         list_root = {"boxes": ["plain", Box()]}
         tuple_root = {"boxes": ("plain", Box())}
@@ -182,7 +167,6 @@ class TestInContainers(unittest.TestCase):
             ("list", list_root, "/boxes/1.json", lambda: list_root["boxes"][1]),
             ("tuple", tuple_root, "/boxes/1.json", lambda: tuple_root["boxes"][1]),
             ("proxy", proxy_root, "/box.json", lambda: proxy_root["box"]),
-            # The slash is the index entry, as HTML
             ("index", index_root, "/", lambda: index_root["index"]),
         ]
 
@@ -228,7 +212,6 @@ class TestInContainers(unittest.TestCase):
         status, headers, _ = call(root, "PUT", "/box.json", "full")
         self.assertEqual((status, headers[b"allow"]), (405, b"GET, HEAD"))
         self.assertEqual((box.value, box.seen), ("empty", []))
-        # RefuseIndex lets a write through to it, but no container body
         root = RefuseIndex({"box": box})
         self.assertEqual(call(root, "PUT", "/box.json", "full")[0], 200)
         self.assertEqual(call(root, "PUT", "/box.json", {"a": 1})[0], 404)
@@ -276,8 +259,6 @@ class Card(Resource):
 
 
 class Filled(Resource):
-    """A template filled from slot_ methods and values, every kind."""
-
     template = PAGE
     slot_title = "Slots"
 
@@ -304,7 +285,6 @@ class Filled(Resource):
         return [self.pattern("item", name=name) for name in self.names]
 
     def slot_name(self, request):
-        # Inside the pattern: the pattern's, never the page's
         self.called.append("name")
         return "never"
 
@@ -353,8 +333,6 @@ class TestSlots(unittest.TestCase):
 
     def test_anything_else_is_the_html_a_producer_makes_of_it(self):
         body = self.body()
-        # A dict as its listing -- its text linked as text -- and a resource
-        # as its own page
         self.assertIn('<a href="/page/a.txt">a</a>', body)
         self.assertIn("<b>a card</b>", body)
 
@@ -415,8 +393,6 @@ STATE_PAGE = parse_template(
 
 
 class Person(Resource):
-    """Filled from its state, but for what a slot_ says instead."""
-
     template = STATE_PAGE
 
     def slot_mood(self, request):
@@ -435,11 +411,9 @@ class TestState(unittest.TestCase):
     def test_a_resource_is_its_state_as_json(self):
         _, _, body = call(self.root, "GET", "/people/ada.json")
         self.assertEqual(json.loads(body)["name"], "Ada")
-        # At its own URL, and nowhere else: no child state, nor below it
         for path in ("/people/ada/state.json", "/people/ada/state/name.txt"):
             with self.subTest(path=path):
                 self.assertEqual(call(self.root, "GET", path)[0], 404)
-        # Inside a plain container, the URL of its own, for a client to bind
         _, _, body = call(self.root, "GET", "/people.json")
         self.assertEqual(json.loads(body), {"ada": "/people/ada.json"})
 
@@ -462,13 +436,11 @@ class TestState(unittest.TestCase):
         self.assertEqual(status, 500)
 
     def test_the_state_is_written_by_its_handlers_alone(self):
-        # Its own URL is its own to answer: refused, with no handler
         for method in ("PUT", "DELETE"):
             with self.subTest(method=method):
                 status, headers, _ = call(self.root, method, "/people/ada.json", "Eve")
                 self.assertEqual(status, 405)
                 self.assertNotIn(b"PUT", headers[b"allow"])
-        # And nothing below it is the state's
         status, _, _ = call(self.root, "PUT", "/people/ada/name.json", "Eve")
         self.assertEqual(status, 404)
         self.assertEqual(self.ada.state["name"], "Ada")
@@ -520,8 +492,6 @@ class TestState(unittest.TestCase):
 
 
 class Signup(Resource):
-    """A form posting to its own page, read with form()."""
-
     template = parse_template(
         io.BytesIO(
             b"""<html><body><form data-attr="action=url" method="post">
@@ -565,7 +535,6 @@ class TestForms(unittest.TestCase):
         self.assertEqual(form.texts("tags"), ["a", "b"])
         self.assertEqual(form.texts("one"), ["x"])
         self.assertEqual(form.texts("none"), [])
-        # Nothing posted, or not an object, is an empty form
         self.assertEqual(Resource().form({}).text("name"), "")
         self.assertEqual(Resource().form({"parsed_body": [1]}).texts("x"), [])
 
@@ -577,12 +546,10 @@ class TestItsUrl(unittest.TestCase):
         self.assertIsNone(profile.url)
         call(root, "GET", "/people/ada.html")
         self.assertEqual(profile.url, "/people/ada")
-        # Every type of it, and below it, is the same URL
         for path in ("/people/ada.html", "/people/ada.json"):
             self.assertEqual(call(root, "GET", path)[0], 200)
         call(root, "PUT", "/people/ada.json", {})
         self.assertEqual(profile.url, "/people/ada")
-        # An index is its container's slash
         call(root, "GET", "/home/")
         self.assertEqual(home.url, "/home/")
 
@@ -599,15 +566,12 @@ class TestItsUrl(unittest.TestCase):
         with self.assertLogs("mumulib.server", "ERROR") as logs:
             status, _, body = call(root, "GET", "/b.html")
         self.assertEqual(status, 500)
-        # Logged with both URLs, and the client told only the status
         self.assertIn("Profile at /a was reached as /b", logs.output[0])
         self.assertNotIn(b"/a", body)
         self.assertEqual(ada.url, "/a")
 
 
 class Named(Resource):
-    """Renamed by a POST, which it saves."""
-
     async def handle_POST(self, request):
         self.state["name"] = request["parsed_body"]
         await self.save()
@@ -639,7 +603,6 @@ class TestPersistence(unittest.TestCase):
         self.assertEqual(
             json.loads(self.call(root, "GET", "/people/ada.json")[2]), saved
         )
-        # Nothing left beside it: the temporary file was renamed into place
         self.assertEqual(list((self.data / "people").iterdir()), [ada.file])
 
     def test_an_existing_file_wins_over_the_constructors_state(self):
@@ -654,12 +617,10 @@ class TestPersistence(unittest.TestCase):
         ada = Named({"name": "Ada"})
         root = {"ada": ada}
         self.call(root, "POST", "/ada.json", "Grace")
-        # The file changed underneath is not read again
         (self.data / "ada.json").write_text('{"name": "Elsewhere"}')
         self.assertEqual(
             json.loads(self.call(root, "GET", "/ada.json")[2])["name"], "Grace"
         )
-        # And a new process -- a new object -- starts from the file
         fresh = Named({"name": "Ada"})
         body = self.call({"ada": fresh}, "GET", "/ada.json")[2]
         self.assertEqual(json.loads(body), {"name": "Elsewhere"})
@@ -694,13 +655,11 @@ class TestPersistence(unittest.TestCase):
     def test_its_state_is_cached_by_its_file_and_its_answers_are_not(self):
         ada = Named({"name": "Ada"})
         root = {"ada": ada}
-        # No file yet: nothing to say whether a copy is fresh
         self.assertNotIn(b"etag", self.call(root, "GET", "/ada.json")[1])
         self.call(root, "POST", "/ada.json", "Grace")
         _, headers, _ = self.call(root, "GET", "/ada.json")
         self.assertEqual(headers[b"cache-control"], b"no-cache")
         self.assertEqual(headers[b"etag"], static.file_etag(self.data / "ada.json"))
-        # Its page is computed, and not the file's to vouch for
         self.assertNotIn(b"etag", self.call(root, "GET", "/ada.html")[1])
 
     def test_json_of_its_own_is_not_cached_by_the_file(self):

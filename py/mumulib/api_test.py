@@ -1,9 +1,3 @@
-"""The public API, written down: what each module's __all__ promises.
-
-A name added to or dropped from an __all__ changes what mumulib promises to
-keep working, so it has to change here too, on purpose.
-"""
-
 import builtins
 import importlib
 import unittest

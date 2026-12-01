@@ -14,7 +14,6 @@ class TestLive(unittest.TestCase):
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
-        # Counters and a title of the test's own, the page reading them
         self.counters = {"apples": Persist({"count": 0})}
         root = {"index": live.page, "title": "Fruit", "counters": self.counters}
         self.data = Path(directory.name) / "data"
@@ -22,7 +21,6 @@ class TestLive(unittest.TestCase):
         self.announced: list[str] = []
         self.changes.put = self.announced.append  # type: ignore[method-assign]
         self.app = consumers_app(root, changes=self.changes, data=self.data)
-        # The page asks its counters of the app: this one
         patched = {"root": root, "counters": self.counters, "app": self.app}
         for name, value in patched.items():
             original = getattr(live, name)
@@ -67,8 +65,6 @@ class TestLive(unittest.TestCase):
         self.assertIn(b"Veg", self.request("GET", "/")[1])
 
     def test_a_counter_is_read_from_its_file_before_anything_reaches_it(self):
-        # As after a restart: a file written by the last run, and a counter
-        # no request has reached yet
         (self.data / "counters").mkdir(parents=True)
         (self.data / "counters" / "apples.json").write_text('{"count": 7}')
         self.assertEqual(self.counters["apples"].document, {"count": 0})

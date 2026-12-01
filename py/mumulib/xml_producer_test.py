@@ -56,7 +56,6 @@ class TestToXml(unittest.TestCase):
         self.assertIn('<entry key="a b" type="string">&lt;&amp;&gt;</entry>', out)
         self.assertIn('<entry key="xmlish" type="boolean">false</entry>', out)
         self.assertIn('<_ok-1.2 type="number">0.5</_ok-1.2>', out)
-        # And what it writes is XML a parser reads
         ElementTree.fromstring(out.encode())
 
     def test_nesting_empties_and_a_quote_in_a_key(self):
@@ -105,13 +104,11 @@ class TestOverHttp(unittest.TestCase):
 
         root = {"r": Person({"a": 1}), "p": Persist({"b": [True]}), "l": Persist([1])}
         body = get(root, "/r.xml", self.data)[2]
-        # Named by what it is, not where it is
         self.assertIn('<Person type="object">', body)
         self.assertIn('<a type="number">1</a>', body)
         body = get(root, "/p.xml", self.data)[2]
         self.assertIn('<Persist type="object">', body)
         self.assertIn('<item type="boolean">true</item>', body)
-        # Only a dict is XML
         self.assertEqual(get(root, "/l.xml", self.data)[0], 404)
 
     def test_only_a_dict_is_xml(self):

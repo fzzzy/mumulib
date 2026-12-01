@@ -12,7 +12,6 @@ from mumulib import npm
 
 class TestNpm(unittest.TestCase):
     def test_it_prints_the_package_that_make_dist_copied_in(self):
-        # The package that make dist copies in, and that the wheel ships
         package = json.loads((npm.PACKAGE / "package.json").read_text())
         self.assertEqual(package["name"], "mumulib")
         self.assertIn("./vite-plugin-sfc", package["exports"])

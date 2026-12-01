@@ -46,8 +46,8 @@ import aiofiles
 from mumulib import mumutypes
 from mumulib.mumutypes import Chunk, Producer, State
 
-# The public API: Turning an object into a response, and teaching it a new
-# type to turn. The built-in producers are the module's own.
+# The public API: turning an object into a response, and registering how to
+# turn a new type. The built-in producers are private to this module.
 __all__ = [
     "produce",
     "add_producer",
@@ -55,15 +55,18 @@ __all__ = [
 ]
 
 
-# What a type's things are as JSON, for those that are not JSON themselves:
-# found by exact type, as producers and consumers are
+# JSON forms for types that JSON can't hold directly, looked up by exact
+# type, like producers and consumers
 _json_forms: dict[type[Any], Callable[[Any], Any]] = {}
 
 
 def add_json_form(adapter_for_type: type[Any], to_json: Callable[[Any], Any]) -> None:
-    """Say what a type's things are in JSON: to_json(thing), something JSON
-    can hold -- add_json_form(datetime, datetime.isoformat), say. It is used
-    wherever one is found, at the top or deep in a dict or a list."""
+    """Register how to turn a type into JSON.
+
+    to_json(thing) must return something JSON can hold, for example
+    add_json_form(datetime, datetime.isoformat). It's used wherever such a
+    value appears, at the top level or deep inside a dict or list.
+    """
     _json_forms[adapter_for_type] = to_json
 
 
@@ -72,9 +75,9 @@ def custom_serializer(obj: object) -> Any:
     if to_json is not None:
         return to_json(obj)
     if isinstance(obj, MappingProxyType):
-        # isinstance cannot recover the proxy's type parameters.
+        # isinstance can't recover the proxy's type parameters.
         return dict(cast(MappingProxyType[str, Any], obj))
-    # Anything else with no JSON of its own is an error, not a quiet null
+    # Any other type without a JSON form is an error, not a silent null
     raise TypeError(f"a {type(obj).__name__} has no JSON form")
 
 
@@ -101,12 +104,12 @@ async def produce(thing: object, state: State) -> AsyncGenerator[Chunk]:
         async for chunk in _produce_call(thing, state):
             yield chunk
         return
-    # Nothing to say what it is as this type: not found, rather than its repr
+    # No producer for this type: return Not Found rather than its repr
     raise mumutypes.NotFoundResponse()
 
 
 def can_produce(thing: object, content_type: str) -> bool:
-    """Whether produce has something to make of thing as content_type."""
+    """Return whether produce can render thing as content_type."""
     for kind in (content_type, "*/*"):
         adapter = _producer_adapters.get(kind, {}).get(type(thing))
         if adapter is not None:
@@ -115,17 +118,18 @@ def can_produce(thing: object, content_type: str) -> bool:
 
 
 async def produce_text(thing: object, state: State) -> AsyncGenerator[str]:
-    """A string, as it is, or a number's digits: its own content, as text."""
+    """Produce a string as is, or a number as its digits, as text."""
     yield str(thing)
 
 
 async def _produce_call(function: FunctionType, state: State) -> AsyncGenerator[Chunk]:
-    """A function a URL ended at: called with the request, and its answer.
+    """Call the function a URL resolved to, with the request state, and
+    produce its result.
 
-    Whatever kind of function it is. An async generator's chunks are the
-    response, and a plain generator's; a coroutine's result, and a plain
-    function's return value, are produced as though they had been published
-    there -- a dict is JSON at .json, a string is text.
+    Any kind of function works. The chunks of an async or plain generator
+    are the response. A coroutine's result, or a plain function's return
+    value, is produced as if it had been published at that URL: a dict is
+    JSON at .json, and a string is text.
     """
     result: Any = function(state)
     if hasattr(result, "__aiter__"):
@@ -143,9 +147,9 @@ async def _produce_call(function: FunctionType, state: State) -> AsyncGenerator[
 
 
 async def _produce_not_found(thing: object, state: State) -> AsyncGenerator[Chunk]:
-    # Not something to publish: its repr would say where it lives in memory
+    # Not publishable: its repr would reveal where it lives in memory
     raise mumutypes.NotFoundResponse()
-    yield ""  # pragma: no cover -- an async generator, which raises first
+    yield ""  # pragma: no cover -- makes this an async generator; it raises first
 
 
 async def produce_file(
@@ -158,7 +162,7 @@ async def produce_file(
 async def produce_path(
     thing: Path, state: State
 ) -> AsyncGenerator[mumutypes.SpecialResponse]:
-    # A directory is walked into, not read: asked for as a file, it is not one
+    # A directory can be listed but not read, so as a file it's Not Found
     if thing.is_dir():
         raise mumutypes.NotFoundResponse()
     async for chunk in _produce_filename(str(thing), state):
@@ -168,17 +172,17 @@ async def produce_path(
 async def _produce_filename(
     filename: str, state: State
 ) -> AsyncGenerator[mumutypes.SpecialResponse]:
-    # A file is its own type, by its extension on disk, and only that: a
-    # .css asked for as .html, or as .js, is not found. With no extension
-    # of its own, no URL names it.
+    # A file's type comes only from its extension on disk. A .css file
+    # requested as .html or .js returns Not Found. A file without an
+    # extension can't be reached by any URL.
     extension = state.get("extension")
     if extension is not None and PurePath(filename).suffix != f".{extension}":
         raise mumutypes.NotFoundResponse()
-    # Bytes, whatever the file holds: nothing is decoded, so an image or a
-    # font goes out exactly as it is on disk, and text as its own bytes
+    # Read bytes, whatever the file holds. Nothing is decoded, so an image
+    # or font is sent exactly as it is on disk, and so is text.
     async with aiofiles.open(filename, "rb") as file:
         content = await file.read()
-    # The URL's type when the server gives one, else the file's own
+    # Use the URL's type if the server set one, or else the file's own
     content_type = (
         state.get("content_type")
         or mumutypes.content_type_for(PurePath(filename).suffix[1:])
@@ -199,9 +203,9 @@ add_producer(BufferedReader, produce_file)
 
 
 def container_url(url: str) -> str:
-    """The URL of the directory a request named, ending in a slash.
+    """Return the URL of the requested directory, ending in a slash.
 
-    /static/ and /static.json both name static, whose entries are
+    /static/ and /static.json both refer to static, whose entries are at
     /static/<name>.
     """
     if url.endswith("/"):
@@ -211,10 +215,12 @@ def container_url(url: str) -> str:
 
 
 def directory_listing(directory: Path) -> list[tuple[str, bool]]:
-    """What a directory can serve, by name, and whether each is a directory.
+    """Return what a directory can serve, by name, and whether each entry is
+    a directory.
 
-    What its consumer would not find is not listed: hidden names, symlinks
-    that lead outside, and files with no extension, which no URL can name.
+    Entries that its consumer wouldn't find aren't listed: hidden names,
+    symlinks that lead outside it, and files without an extension, which no
+    URL can reach.
     """
     root = directory.resolve()
     entries: list[tuple[str, bool]] = []
@@ -229,7 +235,7 @@ def directory_listing(directory: Path) -> list[tuple[str, bool]]:
 
 
 def listing_html(entries: Iterable[tuple[str, str]]) -> str:
-    """A container's listing: a list of links, each named for its entry."""
+    """Return a container's listing: a list of links, one per entry."""
     items = "".join(
         f'  <li><a href="{html.escape(url)}">{html.escape(name)}</a></li>\n'
         for name, url in entries
@@ -240,11 +246,14 @@ def listing_html(entries: Iterable[tuple[str, str]]) -> str:
 def listing(
     entries: Iterable[tuple[str, str]], state: State, parent: str | None
 ) -> str:
-    """A container's listing as its answer: a page, as Apache's directory
-    indexes were, "Index of /static" its title and heading, and a link to
-    its parent first, when it has one that can be shown. As a slot's
-    filling -- state["fragment"], set by the tree it is in -- the list of
-    links alone."""
+    """Produce a container's listing as a page, like Apache's directory
+    indexes.
+
+    The title and heading are "Index of /static", and the first link goes
+    to the parent, if it has one that can be shown. When it fills a slot,
+    with state["fragment"] set by the tree it's in, only the list of links
+    is produced.
+    """
     if state.get("fragment"):
         return listing_html(entries)
     base = container_url(state.get("url", "/"))
@@ -262,8 +271,8 @@ def listing(
 
 
 async def produce_path_json(thing: Path, state: State) -> AsyncGenerator[Chunk]:
-    """A file, or a directory as {name: URL}; a subdirectory's is its listing,
-    /static/sub.json."""
+    """Produce a file, or a directory as {name: URL}. A subdirectory's URL
+    is its listing, for example /static/sub.json."""
     if not thing.is_dir():
         async for chunk in produce_path(thing, state):
             yield chunk
@@ -277,9 +286,9 @@ async def produce_path_json(thing: Path, state: State) -> AsyncGenerator[Chunk]:
     )
 
 
-# The platform's own Path class -- PosixPath or WindowsPath -- which is what a
-# Path is, and producers are found by exact type. A directory has a listing
-# as HTML and as JSON; as anything else it is not found.
+# Register the platform's own Path class, PosixPath or WindowsPath, because
+# every Path is one of those and producers are looked up by exact type. A
+# directory is listed as HTML or JSON. Any other type returns Not Found.
 add_producer(type(Path()), produce_path)
 add_producer(type(Path()), produce_path_json, "application/json")
 
@@ -289,7 +298,7 @@ async def produce_json(thing: Any, state: State) -> AsyncGenerator[str]:
 
 
 async def produce_bytes(thing: bytes, state: State) -> AsyncGenerator[bytes]:
-    """Producer for bytes that yields them directly as binary data"""
+    """Produce bytes directly, as binary data."""
     yield thing
 
 
@@ -299,18 +308,20 @@ JSON_TYPES = [dict, list, tuple, str, int, float, bool, MappingProxyType, type(N
 for typ in JSON_TYPES:
     add_producer(typ, produce_json, "application/json")
 
-# Add bytes producer for binary data (using */* to match all content types)
+# Produce bytes as binary data, using */* to match every content type
 add_producer(bytes, produce_bytes)
 
-# Text is text/plain, and a number's text is its digits: a string at .html
-# would be served as markup -- a visitor's, in a note, as anyone's page --
-# and at .js or .css as code. As those, and anything but .txt and .json, a
-# scalar is not found; HTML of your own is a tags.Markup. True, False and
-# None have no text but Python's, so they are JSON alone.
+# Text is served as text/plain, and a number as its digits. A string
+# served as .html would be treated as markup, so a visitor's note would
+# become part of everyone's page, and as .js or .css it would be code. So
+# a scalar at any extension except .txt and .json returns Not Found. To
+# serve your own HTML, use tags.Markup. True, False, and None have no text
+# form except Python's, so they're served only as JSON.
 for _text_type in (str, int, float):
     add_producer(_text_type, produce_text, "text/plain")
 
-# A method -- bound, built in, or a wrapper like "abc".__str__ -- is not a
-# function to call for a request, and its repr is no answer: not found
+# A method, whether bound, built in, or a wrapper like "abc".__str__, isn't
+# a function to call for a request, and its repr isn't a useful response,
+# so it returns Not Found
 for _method_type in (MethodType, BuiltinFunctionType, MethodWrapperType):
     add_producer(_method_type, _produce_not_found)

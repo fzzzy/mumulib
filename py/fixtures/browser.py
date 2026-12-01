@@ -1,18 +1,19 @@
-"""The TypeScript library in a page, served by Python: no bundler, no npm.
+"""The TypeScript library on a page served by Python, without a bundler or
+npm.
 
     make dist, then make server SERVER=browser
 
-Every app serves the library's browser build at /mumulib/browser/: ES
-modules, copied into the Python package by make dist and shipped in its
-wheel, so the client is always of the server's own version. A page imports
-it as any module, by URL, from a script of its own:
+Every app serves the library's browser build at /mumulib/browser/. It's a
+set of ES modules that make dist copies into the Python package, and the
+wheel ships them, so the client always matches the server's version. A
+page imports it by URL, like any module, from its own script:
 
     GET    /                                  the page
     GET    /mumulib/browser/mumulib.mjs       App, mountApp, and the rest
     GET    /mumulib/browser/app.mjs           ...and the modules it imports
 
-The page is the binding example: an App whose state is the input's, named
-this.name, and whose getter fills the greeting's slot.
+The page is the binding example: an App whose state is bound to the input
+named this.name, with a getter that fills the greeting's slot.
 """
 
 from mumulib import consumers, server, tags

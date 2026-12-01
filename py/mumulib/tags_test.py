@@ -10,7 +10,6 @@ from mumulib.tags import Stan, Template, parse_template
 from mumulib.tags import every as t
 
 HERE = Path(__file__).parent
-# The tests' own files, outside the package: none of them ship
 UNIT = HERE.parent / "fixtures" / "unit"
 
 ATTR_TEMPLATE = b"""<!DOCTYPE html>
@@ -28,7 +27,6 @@ ATTR_TEMPLATE = b"""<!DOCTYPE html>
 
 
 def loaded(path):
-    """A Template of path, loaded"""
     return asyncio.run(Template(str(path)).load())
 
 
@@ -94,7 +92,6 @@ class TestStanBuilding(unittest.TestCase):
         self.assertEqual(repr(t.hr(a=1, b=2)), "every.hr(a=1, b=2)")
 
     def test_a_tree_built_from_the_inside_out_is_indented_by_its_depth(self):
-        # Its depth is where it is written, not where it was made
         inner = t.li["deep"]
         tree = t.div[t.ul[inner]]
         self.assertEqual(
@@ -124,7 +121,6 @@ class TestSlotsAndPatterns(unittest.TestCase):
         self.assertIsNotNone(item)
         assert item is not None
         self.assertEqual(item.tagname, "li")
-        # The original tree is untouched.
         self.assertEqual(tree.children[2].children[0].children, ["item"])
         self.assertIsNone(tree.clone_pat("missing"))
 
@@ -218,7 +214,6 @@ class TestTemplates(unittest.TestCase):
         assert root is not None
         div = root.children[0].children[0]
         self.assertEqual(div.tagname, "div")
-        # The text after <b> is the <div>'s, after it, where it is
         self.assertEqual(div.children[0].tagname, "b")
         self.assertEqual(div.children[0].children, ["bold"])
         self.assertEqual(div.children[1], " tail")
@@ -238,8 +233,6 @@ class TestTemplates(unittest.TestCase):
                 ]
             return node
 
-        # A void element has no end tag, and holds nothing; a valueless
-        # attribute is its own name
         self.assertEqual(
             shape(body(b"<p><img src=a.png><input disabled>after</p>")),
             [
@@ -258,14 +251,10 @@ class TestTemplates(unittest.TestCase):
                 ],
             ],
         )
-        # An end tag closes what it names, and what is left open inside it;
-        # one with nothing of its name open is passed over; what is open at
-        # the end is closed
         self.assertEqual(
             shape(body(b"<div><b>x</div><p>y</span>z")),
             ["body", {}, [["div", {}, [["b", {}, ["x"]]]], ["p", {}, ["y", "z"]]]],
         )
-        # Written indented as it is deep, the <body> put around it included
         root = parse_template(io.BytesIO(b"<ul><li>a</li></ul>"))
         assert root is not None
         self.assertIn("\n        <ul>\n            <li>\n", render(root))
@@ -318,7 +307,6 @@ class TestTemplates(unittest.TestCase):
         template = loaded(empty)
         with self.assertRaises(ValueError):
             template.clone_pat("link")
-        # Slot operations on an unloaded root are no-ops.
         template.fill_slots("footer", "x")
         template.clear_slots("footer")
         template.append_slots("footer", "x")
@@ -349,8 +337,6 @@ class TestTemplates(unittest.TestCase):
 
 
 class TestTemplateLoading(unittest.TestCase):
-    """A template is loaded once, awaited, off the loop, and closed after"""
-
     def test_used_before_it_is_loaded_is_an_error(self):
         template = Template(str(UNIT / "templates.html"))
         for use in (
@@ -401,7 +387,6 @@ class TestProduceHtml(unittest.TestCase):
         )
 
     def test_empty_text_leaves_the_line_as_it_was(self):
-        # Still mid-line after "a": the end tag goes on a line of its own
         self.assertEqual(render(t.div["a", ""]), "<div>\n    a\n</div>\n")
 
     def test_empty_element(self):
@@ -412,11 +397,9 @@ class TestProduceHtml(unittest.TestCase):
             render(t.br(title=b"raw"))
 
     def test_attribute_values_are_text_whatever_the_page_is(self):
-        # Asked for as JSON or not, an attribute is its value's text
         rendered = render(t.meta(charset="utf-8"), accept=("application/json", "*/*"))
         self.assertIn('charset="utf-8"', rendered)
         self.assertIn('n="3"', render(t.div(n=3)))
-        # And what has no text is an error naming the attribute, not its repr
         with self.assertRaisesRegex(TypeError, "attribute 'data' is a list"):
             render(t.div(data=[1, 2]))
 
@@ -456,13 +439,10 @@ class TestEvery(unittest.TestCase):
         self.assertIsInstance(tags.every.div, Stan)
 
     def test_there_is_no_tags_all(self):
-        # Renamed to every in 2.0: all shadowed the builtin under import *
         self.assertFalse(hasattr(tags, "all"))
 
 
 class TestEscaping(unittest.TestCase):
-    """What a tree holds as text is written out as text, never as markup."""
-
     def test_text_is_escaped(self):
         out = render(t.p["<script>alert(1)</script> & more"])
         self.assertIn("&lt;script&gt;alert(1)&lt;/script&gt; &amp; more", out)
@@ -495,10 +475,7 @@ class TestEscaping(unittest.TestCase):
         self.assertIn("a > b {}", out)
 
     def test_nothing_is_added_inside_a_textarea(self):
-        # Its value is what is in it: the newline after its start tag is
-        # dropped as the page is read, and nothing else is added
         out = render(t.div[t.textarea(name="note")["hello"]])
-        # Laid out outside, as a pre is
         self.assertIn('    <textarea name="note">\nhello</textarea>\n', out)
 
     def test_what_begins_with_a_newline_keeps_it(self):
@@ -510,11 +487,9 @@ class TestEscaping(unittest.TestCase):
     def test_nothing_is_added_inside_a_pre_at_any_depth(self):
         out = render(t.div[t.pre[t.code["a\n b"], t.br, "x"], t.p["after"]])
         self.assertIn("    <pre>\n<code>a\n b</code><br />x</pre>\n", out)
-        # Laid out as before, once outside it
         self.assertIn("    <p>\n        after\n    </p>\n", out)
 
     def test_inline_elements_are_compact(self):
-        # Laid out, the line would say "Hello world !"
         out = render(t.p["Hello ", t.b["world"], "!"])
         self.assertEqual(out, "<p>\n    Hello <b>world</b>!\n</p>\n")
 
@@ -535,23 +510,18 @@ class TestEscaping(unittest.TestCase):
         self.assertEqual(out, "<label>Note <textarea>\nx</textarea></label>")
 
     def test_a_listing_in_a_template_is_preformatted_too(self):
-        # Obsolete, so not one of t's, but a template can still have one
         page = parse_template(io.BytesIO(b"<listing>a\n b</listing>"))
         assert page is not None
         self.assertIn("<listing>\na\n b</listing>", render(page))
 
     def test_an_entity_in_a_template_comes_back_an_entity(self):
-        # Read as &, from &amp;; written out, it is &amp; again
         page = parse_template(io.BytesIO(b"<p>Fish &amp; chips &lt;3</p>"))
         self.assertIn("Fish &amp; chips &lt;3", render(page))
 
     def test_anything_else_is_the_html_a_producer_makes_of_it(self):
-        # A container's listing is registered by consumers, which a real app
-        # always has, through the server
         import mumulib.consumers  # noqa: F401
 
         out = render(t.div[{"a": 1}], accept=("text/html", "*/*"))
-        # Its entries linked where they are: a number, as text
         self.assertIn('<a href="/a.txt">a</a>', out)
 
     def test_what_has_no_html_is_an_err_naming_its_type(self):
@@ -575,7 +545,6 @@ class TestEscaping(unittest.TestCase):
         row = t.tr(pat="row")[t.td["x"]]
         self.assertEqual(row.attributes, {"data-pat": "row"})
         self.assertIn('<tr data-pat="row">', render(row))
-        # And a pattern so made is found as one
         table = t.table[t.tbody(**{"data-slot": "rows"})[row]]
         copy = table.clone_pat("row")
         assert copy is not None
@@ -588,7 +557,6 @@ class TestEscaping(unittest.TestCase):
         )
         both = t.input(attr={"value": "name", "title": "hint"})
         self.assertEqual(both.attributes, {"data-attr": "value=name,title=hint"})
-        # And they are slots as any other: filled, here, in a copy
         page = t.div[t.a(slt="label", attr={"href": "url"})["x"], both]
         page.fill_slots("label", "Ada")
         page.fill_slots("url", "/ada")
@@ -604,7 +572,6 @@ class TestEscaping(unittest.TestCase):
     def test_a_boolean_attribute_is_there_or_not(self):
         out = render(t.input(required=True, disabled=False, hidden=None, name="n"))
         self.assertIn('<input required name="n" />', out)
-        # And so when a slot fills it
         box = t.input(attr="checked=done")
         box.fill_slots("done", False)
         self.assertIn("<input data-attr", render(t.div[box]))
@@ -632,7 +599,6 @@ class TestEscaping(unittest.TestCase):
         self.assertIn('<script src="/b.js" defer>', out)
         self.assertIn('<script src="/mumulib/live.js" defer>', out)
         self.assertLess(out.index("<h1>"), out.index("<p>"))
-        # Without live, no live.js
         self.assertNotIn("live.js", render(tags.page("t")))
 
     def test_a_patterns_own_attribute_slots_are_filled(self):
@@ -642,14 +608,11 @@ class TestEscaping(unittest.TestCase):
         copy = rows.clone_pat("row", row_id="r1", name="Ada")
         assert copy is not None
         self.assertEqual(copy.attributes["id"], "r1")
-        # A slot not given leaves the attribute out, as before
         self.assertNotIn("title", copy.attributes)
         self.assertIn("Ada", render(copy))
 
 
 class TestAttrSlots(unittest.TestCase):
-    """data-attr is read in one place, attr_slots, and alike everywhere"""
-
     MESSY = "a=b=c,,stray,=nameless,slotless=,id=row"
 
     def test_only_the_first_equals_divides_and_a_broken_pair_is_no_slot(self):

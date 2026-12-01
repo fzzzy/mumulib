@@ -1,31 +1,34 @@
-"""Static: things served from disk that are not persists -- a Vite page.
+"""Static: serve Vite pages, and other files from disk that aren't persists.
 
     app = consumers_app(
         {"index": Page("notes/index.html"), "notes": Persist([])},
         vite="ts/dist/pages",
     )
 
-A Page names a Vite HTML entry, relative to the Vite project's root, and is
-served as HTML exactly as Vite made it. Python does not fill or change it:
-past the HTML, the page is Vite's and TypeScript's. Built with mumulib's
-serverLibraryPlugin, it imports the library from this server, which serves
-its browser build at /mumulib/browser/: every page shares the one copy.
+A Page names a Vite HTML entry, relative to the Vite project's root. It is
+served as HTML exactly as Vite produced it. Python doesn't fill in or change
+the page: everything beyond the HTML is up to Vite and TypeScript. When the
+page is built with mumulib's serverLibraryPlugin, it imports the library
+from this server, which serves its browser build at /mumulib/browser/, so
+every page shares one copy.
 
-In production -- the default -- the entry is Vite's build of it, read from
-the directory consumers_app is given as vite, and everything else Vite built
-is served from there too, under /mumulib-vite/, its base:
-/mumulib-vite/assets/index-3f2a.js is <vite>/assets/index-3f2a.js. Each is
-cached by its file, as a persist is: an ETag from its modification time and
-size, no-cache, and 304 to an If-None-Match naming it.
+In production, the default, the entry is read from Vite's build, in the
+folder passed to consumers_app as vite. Everything else Vite built is
+served from there too, under Vite's base, /mumulib-vite/. For example,
+/mumulib-vite/assets/index-3f2a.js is <vite>/assets/index-3f2a.js. Each
+file is cached the same way as a persist: an ETag from its modification
+time and size, Cache-Control: no-cache, and a 304 response to a matching
+If-None-Match.
 
-With MUMULIB_DEVELOPMENT=1 in the environment, the entry is asked of Vite's
-dev server, always at VITE_DEV_SERVER, and served as it answers; and
-everything under /mumulib-vite/ is passed on to it, as it comes -- each
-module, stylesheet and asset a page loads, and the hot reloading websocket.
-The page has one origin, this server's: Vite listens on this machine alone,
-and a page opened from another reaches it through here, as it does in
-production, over whatever this server speaks -- HTTP/2 over TLS, with
-Hypercorn, every module of a page on one connection.
+With MUMULIB_DEVELOPMENT=1 set, the entry is requested from Vite's dev
+server at VITE_DEV_SERVER and served as Vite returns it. Everything under
+/mumulib-vite/ is proxied to Vite as it streams: every module, stylesheet,
+and asset a page loads, and the hot reloading websocket. The page has a
+single origin, this server's. Vite listens only on this machine, so a page
+opened from another machine reaches Vite through this server, just as in
+production. It uses whatever protocol this server speaks, such as HTTP/2
+over TLS with Hypercorn, which loads all of a page's modules over one
+connection.
 """
 
 import asyncio
@@ -62,39 +65,41 @@ __all__ = ["Page", "VITE_DEV_SERVER", "VITE_BASE"]
 
 logger = logging.getLogger(__name__)
 
-# Where Vite's dev server always is, in development: a port of its own, on
-# this machine, which only this server asks
+# Vite's dev server in development: a fixed port on this machine, used only
+# by this server
 VITE_DEV_SERVER = "http://127.0.0.1:5757"
 
-# Vite's base: everything it serves is below it, built or not
+# Vite's base path. Everything Vite serves is under it, built or not.
 VITE_BASE = "/mumulib-vite/"
 
-# How much of a file each body message carries
+# How many bytes of a file each body message carries
 CHUNK_SIZE = 64 * 1024
 
 
 class Page:
-    """A Vite HTML entry, served as Vite made it: Page("notes/index.html")."""
+    """A Vite HTML entry, served as Vite produced it, for example
+    Page("notes/index.html")."""
 
     def __init__(self, entry: str) -> None:
         self.entry = entry
 
 
 def file_etag(file: Path) -> bytes:
-    """A file's ETag: its modification time and size, so any write to it is
-    a new one."""
+    """Return a file's ETag, made from its modification time and size, so
+    every write changes it."""
     stat = file.stat()
     return f'"{stat.st_mtime_ns:x}-{stat.st_size:x}"'.encode()
 
 
 def cache_headers(file: Path) -> list[tuple[bytes, bytes]]:
-    """ETag and Cache-Control for what file holds: no-cache has the client
-    ask each time, with If-None-Match."""
+    """Return the ETag and Cache-Control headers for a file. no-cache makes
+    the client check every time, with If-None-Match."""
     return [(b"etag", file_etag(file)), (b"cache-control", b"no-cache")]
 
 
 def is_fresh(etag: bytes, headers: list[tuple[bytes, bytes]]) -> bool:
-    """Whether If-None-Match names etag, or is *: the client has it."""
+    """Return whether If-None-Match matches etag or is *, meaning the client
+    already has the current version."""
     for key, value in headers:
         if key.lower() == b"if-none-match":
             tags = [tag.strip().removeprefix(b"W/") for tag in value.split(b",")]
@@ -103,7 +108,8 @@ def is_fresh(etag: bytes, headers: list[tuple[bytes, bytes]]) -> bool:
 
 
 def stream(file: Path) -> Writer:
-    """A writer sending file as body messages, a chunk at a time."""
+    """Return a writer that sends file as body messages, one chunk at a
+    time."""
 
     async def writer(send: Send, receive: Receive) -> None:
         async with aiofiles.open(file, "rb") as opened:
@@ -116,8 +122,8 @@ def stream(file: Path) -> Writer:
 
 
 def file_of(thing: object, state: State) -> Path | None:
-    """The file thing is served from, if it is a Page in production: what
-    its answer is cached by."""
+    """Return the file that thing is served from, if it's a Page in
+    production. The response is cached by that file."""
     vite: Path | None = state.get("vite")
     if isinstance(thing, Page) and not state.get("development") and vite:
         return vite / thing.entry
@@ -125,8 +131,9 @@ def file_of(thing: object, state: State) -> Path | None:
 
 
 def _below(page: bytes, prefix: str) -> bytes:
-    """A built page with each URL under VITE_BASE put below prefix: wherever
-    the base follows a quote, an attribute's =, or url(."""
+    """Rewrite a built page so each URL under VITE_BASE is moved under
+    prefix. A URL is rewritten wherever the base follows a quote, an
+    attribute's =, or url(."""
     pattern = re.compile(rb"""(["'=(])""" + re.escape(VITE_BASE.encode()))
     return pattern.sub(
         lambda match: match[1] + prefix.encode() + VITE_BASE.encode(), page
@@ -144,27 +151,29 @@ async def _produce_page(thing: Page, state: State) -> AsyncIterator[Chunk]:
     if state.get("development"):
         url = f"{VITE_DEV_SERVER}{VITE_BASE}{thing.entry}"
         try:
-            # TODO: an async client; a thread keeps the loop free meanwhile
+            # TODO: use an async client. Until then, a thread keeps the event
+            # loop free.
             page = await asyncio.to_thread(_fetch, url)
         except (urllib.error.URLError, OSError) as exc:
             logger.warning("Vite's dev server did not answer for %s: %s", url, exc)
             raise HTTPResponse(
                 502, f"Vite's dev server did not answer for {url}\n"
             ) from exc
-        # Its URLs name /mumulib-vite/ on this server, which passes them on
+        # Its URLs point to /mumulib-vite/ on this server, which proxies them
+        # to Vite
         yield page
         return
     file = file_of(thing, state)
     if file is None:
         raise HTTPResponse(500, "consumers_app was given no vite directory\n")
     if not file.is_file():
-        # Where it was looked for is the server's to know, not the client's
+        # Log where the file was expected, but don't tell the client
         logger.error("%s is not built, in %s", thing.entry, file.parent)
         raise HTTPResponse(500, f"{thing.entry} is not built\n")
     prefix = state.get("prefix") or ""
     if prefix:
-        # Mounted below a prefix: what the page loads from Vite's base is
-        # below it too, as the page is
+        # When the app is mounted under a prefix, what the page loads from
+        # Vite's base must be under that prefix too, like the page itself
         page = await asyncio.to_thread(file.read_bytes)
         yield _below(page, prefix)
         return
@@ -193,13 +202,16 @@ async def serve_vite(
     vite: Path | None,
     development: bool,
 ) -> None:
-    """A request under /mumulib-vite/: in production, the file Vite built
-    there; in development, passed on to Vite's dev server."""
+    """Handle a request under /mumulib-vite/.
+
+    In production, serve the file Vite built there. In development, proxy
+    the request to Vite's dev server.
+    """
     text = [(b"content-type", b"text/plain; charset=UTF-8")]
     if development:
         await forward_http(scope, receive, send)
         return
-    # Reached only in development, or given a build directory
+    # Only reached in development, or when there's a build folder
     assert vite is not None
     if scope["method"] != "GET":
         await _answer(send, 405, b"Only GET\n", [*text, (b"allow", b"GET, HEAD")])
@@ -227,12 +239,13 @@ async def serve_vite(
 
 
 # =============================================================================
-# In development, /mumulib-vite/ passed on to Vite's dev server
+# In development, proxy /mumulib-vite/ to Vite's dev server
 # =============================================================================
 
-# Headers about the one connection they came on, not what it carried: not
-# passed on, either way. Nor the host, which the client sets, nor what
-# lets a browser in here, which is no business of Vite's
+# Headers that describe a single connection rather than what it carries.
+# They aren't forwarded in either direction. Neither is Host, which the
+# client sets, nor the headers that let a browser in here, which aren't
+# Vite's business.
 _HOP_BY_HOP = frozenset(
     {
         b"connection",
@@ -252,8 +265,9 @@ _client: httpx2.AsyncClient | None = None
 
 
 def _vite_client() -> httpx2.AsyncClient:
-    """One client for every request passed on: a page loads hundreds of
-    modules, each a request. No read timeout, for what streams."""
+    """Return one shared client for every proxied request, because a page
+    loads hundreds of modules, each as its own request. It has no read
+    timeout, because some responses stream."""
     global _client
     if _client is None:
         _client = httpx2.AsyncClient(timeout=httpx2.Timeout(10.0, read=None))
@@ -261,8 +275,8 @@ def _vite_client() -> httpx2.AsyncClient:
 
 
 def _on_vite(scope: dict[str, Any], scheme: str) -> str:
-    """Where on Vite a request goes: the path below any prefix this app is
-    mounted at, and the query, as they came."""
+    """Return the Vite URL for a request: the path under any prefix this
+    app is mounted at, and the query string, unchanged."""
     raw = scope.get("raw_path") or scope["path"].encode()
     prefix = (scope.get("root_path") or "").encode()
     if prefix and raw.startswith(prefix):
@@ -278,8 +292,8 @@ def _passed_on(headers: list[tuple[bytes, bytes]]) -> list[tuple[bytes, bytes]]:
 
 
 async def forward_http(scope: dict[str, Any], receive: Receive, send: Send) -> None:
-    """A request, to Vite, and its answer, as it comes: its bytes as Vite
-    sent them, compressed or not."""
+    """Proxy a request to Vite and stream its response back, with the bytes
+    exactly as Vite sent them, compressed or not."""
     body = b""
     while True:
         message = await receive()
@@ -303,10 +317,11 @@ async def forward_http(scope: dict[str, Any], receive: Receive, send: Send) -> N
             [(b"content-type", b"text/plain; charset=UTF-8")],
         )
         return
-    # Relayed until it ends, or until the browser has gone: a server does
-    # not say so by failing a send -- what is sent to no one is dropped --
-    # but by an http.disconnect on receive. Then Vite's response is closed,
-    # so nothing goes on reading what no one will see
+    # Relay until the response ends or the browser goes away. The ASGI
+    # server doesn't report a lost browser by failing a send, because it
+    # silently drops what can't be delivered. It reports it as an
+    # http.disconnect on receive. Then Vite's response is closed, so nothing
+    # keeps reading data that no one will see.
     relaying = asyncio.ensure_future(_relay(response, send))
     gone = asyncio.ensure_future(_disconnected(receive))
     try:
@@ -319,7 +334,7 @@ async def forward_http(scope: dict[str, Any], receive: Receive, send: Send) -> N
 
 
 async def _relay(response: httpx2.Response, send: Send) -> None:
-    """Vite's response, to the browser, as it comes."""
+    """Stream Vite's response to the browser as it arrives."""
     await send(
         {
             "type": "http.response.start",
@@ -333,16 +348,16 @@ async def _relay(response: httpx2.Response, send: Send) -> None:
 
 
 async def _disconnected(receive: Receive) -> None:
-    """Over once the browser has gone: the request's body already read,
-    what receive gives next is only that, its http.disconnect."""
+    """Return once the browser has gone. The request body has already been
+    read, so the next message from receive can only be http.disconnect."""
     await receive()
 
 
 async def forward_websocket(
     scope: dict[str, Any], receive: Receive, send: Send
 ) -> None:
-    """A websocket -- Vite's hot reloading -- to Vite, and each message
-    either way, until one side closes."""
+    """Proxy a websocket, Vite's hot reloading, to Vite, passing messages
+    both ways until either side closes."""
     await receive()  # websocket.connect
     asked = [Subprotocol(p) for p in scope.get("subprotocols", [])]
     try:
@@ -373,7 +388,8 @@ async def forward_websocket(
 
 
 async def _to_browser(upstream: ClientConnection, send: Send) -> None:
-    """Vite's messages, to the browser; and its close, when it closes."""
+    """Forward Vite's messages to the browser, and close the browser's
+    side when Vite closes."""
     with contextlib.suppress(ConnectionClosed):
         async for message in upstream:
             if isinstance(message, str):

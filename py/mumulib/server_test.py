@@ -27,14 +27,10 @@ from mumulib.tags import Markup
 
 
 class TestParseJson(unittest.TestCase):
-    """Test parse_json function"""
-
     async def async_test_parse_json_basic(self):
-        """Test parsing basic JSON body"""
         json_data = {"key": "value", "number": 42}
         body_bytes = json.dumps(json_data).encode("utf-8")
 
-        # Mock receive callable that returns the body
         async def receive():
             return {"type": "http.request", "body": body_bytes, "more_body": False}
 
@@ -42,13 +38,10 @@ class TestParseJson(unittest.TestCase):
         self.assertEqual(result, json_data)
 
     def test_parse_json_basic(self):
-        """Wrapper to run async test"""
         asyncio.run(self.async_test_parse_json_basic())
 
     async def async_test_parse_json_empty_body(self):
-        """Test parsing empty JSON body"""
 
-        # Mock receive callable that returns empty body
         async def receive():
             return {"type": "http.request", "body": b"", "more_body": False}
 
@@ -56,19 +49,15 @@ class TestParseJson(unittest.TestCase):
         self.assertIsNone(result)
 
     def test_parse_json_empty_body(self):
-        """Wrapper to run async test"""
         asyncio.run(self.async_test_parse_json_empty_body())
 
     async def async_test_parse_json_chunked(self):
-        """Test parsing JSON body sent in chunks"""
         json_data = {"key": "value", "number": 42}
         body_bytes = json.dumps(json_data).encode("utf-8")
 
-        # Split into chunks
         chunk1 = body_bytes[:10]
         chunk2 = body_bytes[10:]
 
-        # Mock receive that returns chunks
         chunks = [
             {"type": "http.request", "body": chunk1, "more_body": True},
             {"type": "http.request", "body": chunk2, "more_body": False},
@@ -82,12 +71,9 @@ class TestParseJson(unittest.TestCase):
         self.assertEqual(result, json_data)
 
     def test_parse_json_chunked(self):
-        """Wrapper to run async test"""
         asyncio.run(self.async_test_parse_json_chunked())
 
     async def async_test_parse_json_size_limit_exceeded(self):
-        """Test that parse_json raises error when body exceeds size limit"""
-        # Create body larger than limit
         large_body = b"x" * (DEFAULT_MAX_BODY_SIZE + 1)
 
         async def receive():
@@ -99,15 +85,11 @@ class TestParseJson(unittest.TestCase):
         self.assertIn("Request body too large", str(context.exception))
 
     def test_parse_json_size_limit_exceeded(self):
-        """Wrapper to run async test"""
         asyncio.run(self.async_test_parse_json_size_limit_exceeded())
 
 
 class TestParseUrlencoded(unittest.TestCase):
-    """Test parse_urlencoded function"""
-
     async def async_test_parse_urlencoded_basic(self):
-        """Test parsing basic URL-encoded body"""
         body_bytes = b"key=value&number=42&name=John%20Doe"
 
         async def receive():
@@ -119,11 +101,9 @@ class TestParseUrlencoded(unittest.TestCase):
         self.assertEqual(result["name"], "John Doe")
 
     def test_parse_urlencoded_basic(self):
-        """Wrapper to run async test"""
         asyncio.run(self.async_test_parse_urlencoded_basic())
 
     async def async_test_parse_urlencoded_array_syntax(self):
-        """Test parsing URL-encoded arrays with key[] syntax"""
         body_bytes = b"items[]=apple&items[]=banana&items[]=cherry"
 
         async def receive():
@@ -134,11 +114,9 @@ class TestParseUrlencoded(unittest.TestCase):
         self.assertEqual(result["items[]"], ["apple", "banana", "cherry"])
 
     def test_parse_urlencoded_array_syntax(self):
-        """Wrapper to run async test"""
         asyncio.run(self.async_test_parse_urlencoded_array_syntax())
 
     def test_each_value_is_decoded_once(self):
-        # %2541 is a literal %41, which decoding twice made an A
         body_bytes = b"text=100%25+off+%2541&item%5B%5D=a%26b"
 
         async def receive():
@@ -148,7 +126,6 @@ class TestParseUrlencoded(unittest.TestCase):
         self.assertEqual(result, {"text": "100% off %41", "item[]": ["a&b"]})
 
     async def async_test_parse_urlencoded_empty_body(self):
-        """Test parsing empty URL-encoded body"""
 
         async def receive():
             return {"type": "http.request", "body": b"", "more_body": False}
@@ -157,11 +134,9 @@ class TestParseUrlencoded(unittest.TestCase):
         self.assertEqual(result, {})
 
     def test_parse_urlencoded_empty_body(self):
-        """Wrapper to run async test"""
         asyncio.run(self.async_test_parse_urlencoded_empty_body())
 
     async def async_test_parse_urlencoded_chunked(self):
-        """Test parsing URL-encoded body sent in chunks"""
         body_bytes = b"key=value&number=42"
         chunk1 = body_bytes[:8]
         chunk2 = body_bytes[8:]
@@ -180,11 +155,9 @@ class TestParseUrlencoded(unittest.TestCase):
         self.assertEqual(result["number"], "42")
 
     def test_parse_urlencoded_chunked(self):
-        """Wrapper to run async test"""
         asyncio.run(self.async_test_parse_urlencoded_chunked())
 
     async def async_test_parse_urlencoded_size_limit(self):
-        """Test that parse_urlencoded raises error when body exceeds size limit"""
         large_body = b"x" * (DEFAULT_MAX_BODY_SIZE + 1)
 
         async def receive():
@@ -196,25 +169,19 @@ class TestParseUrlencoded(unittest.TestCase):
         self.assertIn("Request body too large", str(context.exception))
 
     def test_parse_urlencoded_size_limit(self):
-        """Wrapper to run async test"""
         asyncio.run(self.async_test_parse_urlencoded_size_limit())
 
 
 class TestConsumersAppLifespan(unittest.TestCase):
-    """Test ASGI lifespan handling"""
-
     async def async_test_lifespan_startup_shutdown(self):
-        """Test lifespan startup and shutdown messages"""
         root = {"data": "test"}
         app = consumers_app(root)
 
-        # Track what was sent
         sent_messages = []
 
         async def send(message):
             sent_messages.append(message)
 
-        # Simulate lifespan startup
         startup_message = {"type": "lifespan.startup"}
         shutdown_message = {"type": "lifespan.shutdown"}
 
@@ -226,24 +193,17 @@ class TestConsumersAppLifespan(unittest.TestCase):
 
         scope = {"type": "lifespan"}
 
-        # Run the app with lifespan scope
         await app(scope, receive, send)
 
-        # Verify startup complete was sent
         self.assertEqual(sent_messages[0], {"type": "lifespan.startup.complete"})
-        # Verify shutdown complete was sent
         self.assertEqual(sent_messages[1], {"type": "lifespan.shutdown.complete"})
 
     def test_lifespan_startup_shutdown(self):
-        """Wrapper to run async test"""
         asyncio.run(self.async_test_lifespan_startup_shutdown())
 
 
 class TestConsumersAppRouting(unittest.TestCase):
-    """Test content-type routing based on path extensions"""
-
     async def async_test_request_content_type_does_not_choose_the_response(self):
-        """A JSON request body is parsed, but the URL alone sets the reply's type"""
         root = {"data": Markup("success")}
         app = consumers_app(root)
 
@@ -271,19 +231,15 @@ class TestConsumersAppRouting(unittest.TestCase):
 
         await app(scope, receive, send)
 
-        # A JSON body is read as JSON, but the URL said .html, and that is
-        # the response's type
         response_start = sent_messages[0]
         self.assertEqual(response_start["type"], "http.response.start")
         headers = dict(response_start["headers"])
         self.assertEqual(headers[b"content-type"], b"text/html; charset=UTF-8")
 
     def test_request_content_type_does_not_choose_the_response(self):
-        """Wrapper to run async test"""
         asyncio.run(self.async_test_request_content_type_does_not_choose_the_response())
 
     async def async_test_json_path_extension(self):
-        """Test that .json paths set JSON accept headers"""
         root = {"message": "hello"}
         app = consumers_app(root)
 
@@ -309,18 +265,15 @@ class TestConsumersAppRouting(unittest.TestCase):
 
         await app(scope, receive, send)
 
-        # Check that response has JSON content-type
         response_start = sent_messages[0]
         self.assertEqual(response_start["type"], "http.response.start")
         headers = dict(response_start["headers"])
         self.assertIn(b"application/json", headers[b"content-type"])
 
     def test_json_path_extension(self):
-        """Wrapper to run async test"""
         asyncio.run(self.async_test_json_path_extension())
 
     async def async_test_html_path_extension(self):
-        """Test that .html paths set HTML accept headers"""
         root = {"message": Markup("hello")}
         app = consumers_app(root)
 
@@ -346,22 +299,17 @@ class TestConsumersAppRouting(unittest.TestCase):
 
         await app(scope, receive, send)
 
-        # Check that response has HTML content-type
         response_start = sent_messages[0]
         self.assertEqual(response_start["type"], "http.response.start")
         headers = dict(response_start["headers"])
         self.assertIn(b"text/html", headers[b"content-type"])
 
     def test_html_path_extension(self):
-        """Wrapper to run async test"""
         asyncio.run(self.async_test_html_path_extension())
 
 
 class TestParseMultipart(unittest.TestCase):
-    """Test parse_multipart function"""
-
     async def async_test_parse_multipart_basic(self):
-        """Test parsing basic multipart form data"""
         boundary = b"----WebKitFormBoundary7MA4YWxkTrZu0gW"
         body = (
             b"------WebKitFormBoundary7MA4YWxkTrZu0gW\r\n"
@@ -382,11 +330,9 @@ class TestParseMultipart(unittest.TestCase):
         self.assertEqual(result, {"field1": "value1", "field2": "value2"})
 
     def test_parse_multipart_basic(self):
-        """Wrapper to run async test"""
         asyncio.run(self.async_test_parse_multipart_basic())
 
     async def async_test_parse_multipart_with_file(self):
-        """Test parsing multipart with binary file content"""
         boundary = b"----WebKitFormBoundary7MA4YWxkTrZu0gW"
         body = (
             b"------WebKitFormBoundary7MA4YWxkTrZu0gW\r\n"
@@ -413,13 +359,10 @@ class TestParseMultipart(unittest.TestCase):
         )
 
     def test_parse_multipart_with_file(self):
-        """Wrapper to run async test"""
         asyncio.run(self.async_test_parse_multipart_with_file())
 
     async def async_test_parse_multipart_multiple_chunks(self):
-        """Test parsing multipart with multiple chunks (line 113->100)"""
         boundary = b"----WebKitFormBoundary7MA4YWxkTrZu0gW"
-        # Split the multipart body into multiple chunks
         chunk1 = (
             b"------WebKitFormBoundary7MA4YWxkTrZu0gW\r\n"
             b'Content-Disposition: form-data; name="field1"\r\n'
@@ -444,7 +387,7 @@ class TestParseMultipart(unittest.TestCase):
                 return {
                     "type": "http.request",
                     "body": chunks[idx],
-                    "more_body": idx < len(chunks) - 1,  # True for all but last chunk
+                    "more_body": idx < len(chunks) - 1,
                 }
             return {
                 "type": "http.request",
@@ -456,11 +399,9 @@ class TestParseMultipart(unittest.TestCase):
         self.assertEqual(result, {"field1": "value1", "field2": "value2"})
 
     def test_parse_multipart_multiple_chunks(self):
-        """Wrapper to run async test"""
         asyncio.run(self.async_test_parse_multipart_multiple_chunks())
 
     async def async_test_parse_multipart_malformed_part(self):
-        """Test parsing multipart with a part missing Content-Disposition"""
         boundary = b"----WebKitFormBoundary7MA4YWxkTrZu0gW"
         body = (
             b"------WebKitFormBoundary7MA4YWxkTrZu0gW\r\n"
@@ -468,7 +409,6 @@ class TestParseMultipart(unittest.TestCase):
             b"\r\n"
             b"value1\r\n"
             b"------WebKitFormBoundary7MA4YWxkTrZu0gW\r\n"
-            # Malformed part - no Content-Disposition header at all
             b"Some-Other-Header: value\r\n"
             b"\r\n"
             b"ignored content\r\n"
@@ -483,15 +423,12 @@ class TestParseMultipart(unittest.TestCase):
             return {"type": "http.request", "body": body, "more_body": False}
 
         result = await parse_multipart(receive, boundary)
-        # Should only contain the valid fields, malformed part is skipped
         self.assertEqual(result, {"field1": "value1", "field2": "value2"})
 
     def test_parse_multipart_malformed_part(self):
-        """Wrapper to run async test"""
         asyncio.run(self.async_test_parse_multipart_malformed_part())
 
     def parse(self, body, boundary=b"XyZ", chunk=None):
-        """parse_multipart over body, in chunks of that size if given"""
         chunks = (
             [body]
             if chunk is None
@@ -505,7 +442,6 @@ class TestParseMultipart(unittest.TestCase):
         return asyncio.run(parse_multipart(receive, boundary))
 
     def test_name_is_the_name_parameter_wherever_it_is(self):
-        """filename first is still filed under name"""
         body = (
             b"--XyZ\r\n"
             b'Content-Disposition: form-data; filename="a.png"; name="photo"\r\n'
@@ -524,8 +460,6 @@ class TestParseMultipart(unittest.TestCase):
         )
 
     def test_bytes_are_kept_exactly(self):
-        """Trailing dashes and newlines, a lookalike boundary, and every
-        byte value, chunked across a boundary or not"""
         data = bytes(range(256)) + b"--XyZ-not-it\r\n--\r\n\r\n--"
         body = (
             b"--XyZ\r\n"
@@ -584,10 +518,7 @@ class TestParseMultipart(unittest.TestCase):
 
 
 class TestBytesResultHandling(unittest.TestCase):
-    """Test handling of bytes results"""
-
     async def async_test_bytes_result(self):
-        """Test that routes returning bytes are handled correctly"""
         root = {"binary": b"binary data here"}
         app = consumers_app(root)
 
@@ -613,50 +544,38 @@ class TestBytesResultHandling(unittest.TestCase):
 
         await app(scope, receive, send)
 
-        # Check that we got a response
         self.assertGreater(len(sent_messages), 1)
 
-        # The first message should be http.response.start
         self.assertEqual(sent_messages[0]["type"], "http.response.start")
 
-        # The bytes result should be in one of the body messages
         body_messages = [
             msg for msg in sent_messages if msg["type"] == "http.response.body"
         ]
         self.assertGreater(len(body_messages), 0)
 
-        # Find the message with our binary data
         found = any(b"binary data here" in msg["body"] for msg in body_messages)
         self.assertTrue(
             found, f"Binary data not found in body messages: {body_messages}"
         )
 
     def test_bytes_result(self):
-        """Wrapper to run async test"""
         asyncio.run(self.async_test_bytes_result())
 
 
 class TestExceptionHandling(unittest.TestCase):
-    """Test exception handling during routing and processing"""
-
     async def async_test_exception_during_consume(self):
-        """Test that exceptions during consume are caught and return 500"""
 
-        # Create a broken consumer that raises an exception
         class BrokenObject:
             pass
 
-        # Register a consumer that will raise an exception
         from mumulib.consumers import add_consumer
 
         async def broken_consumer(parent, segments, state, send):
             raise RuntimeError("Intentional error during consume")
 
-        # Temporarily register the broken consumer
         add_consumer(BrokenObject, broken_consumer)
 
         try:
-            # Use BrokenObject as the root so it gets consumed directly
             root = BrokenObject()
             app = consumers_app(root)
 
@@ -682,42 +601,34 @@ class TestExceptionHandling(unittest.TestCase):
 
             await app(scope, receive, send)
 
-            # Should get 500 Internal Server Error
             response_start = sent_messages[0]
             self.assertEqual(response_start["type"], "http.response.start")
             self.assertEqual(response_start["status"], 500)
 
-            # Check error message
             response_body = sent_messages[1]
             body_data = json.loads(response_body["body"].decode("utf-8"))
             self.assertEqual(body_data["error"], "Internal Server Error")
-            # The client is told the status alone; the error is logged
             self.assertNotIn("Intentional error", json.dumps(body_data))
         finally:
-            # Clean up - remove the broken consumer
             from mumulib.consumers import _consumer_adapters
 
             if BrokenObject in _consumer_adapters:
                 del _consumer_adapters[BrokenObject]
 
     def test_exception_during_consume(self):
-        """Wrapper to run async test"""
         with self.assertLogs("mumulib.server", "ERROR") as logs:
             asyncio.run(self.async_test_exception_during_consume())
         self.assertIn("Intentional error", logs.output[0])
 
     async def async_test_special_response_result(self):
-        """Test that SpecialResponse returned directly from consume is handled"""
         from mumulib.mumutypes import HTTPResponse
 
-        # Create a custom object that returns a SpecialResponse
         class CustomResponseObject:
             pass
 
         from mumulib.consumers import add_consumer
 
         async def custom_consumer(parent, segments, state, send):
-            # Return a SpecialResponse directly (like PUT/DELETE operations do)
             return HTTPResponse(201, "Custom response body")
 
         add_consumer(CustomResponseObject, custom_consumer)
@@ -748,45 +659,38 @@ class TestExceptionHandling(unittest.TestCase):
 
             await app(scope, receive, send)
 
-            # Should get the custom response
             response_start = sent_messages[0]
             self.assertEqual(response_start["type"], "http.response.start")
             self.assertEqual(response_start["status"], 201)
 
-            # Check body
             response_body = sent_messages[1]
             self.assertEqual(response_body["type"], "http.response.body")
             self.assertIn(b"Custom response body", response_body["body"])
         finally:
-            # Clean up
             from mumulib.consumers import _consumer_adapters
 
             if CustomResponseObject in _consumer_adapters:
                 del _consumer_adapters[CustomResponseObject]
 
     def test_special_response_result(self):
-        """Wrapper to run async test"""
         asyncio.run(self.async_test_special_response_result())
 
     async def async_test_special_response_with_non_string_leaf(self):
-        """Test that a SpecialResponse with a non-str, non-bytes leaf is handled"""
         from mumulib.mumutypes import SpecialResponse
 
-        # Create a custom object that returns a SpecialResponse with dict leaf_object
         class DictResponseObject:
             pass
 
         from mumulib.consumers import add_consumer
 
         async def dict_consumer(parent, segments, state, send):
-            # Return a SpecialResponse with a dict as leaf_object
             return SpecialResponse(
                 {
                     "type": "http.response.start",
                     "status": 200,
                     "headers": [(b"content-type", b"text/plain")],
                 },
-                {"status": "ok", "count": 42},  # dict leaf_object
+                {"status": "ok", "count": 42},
             )
 
         add_consumer(DictResponseObject, dict_consumer)
@@ -817,38 +721,29 @@ class TestExceptionHandling(unittest.TestCase):
 
             await app(scope, receive, send)
 
-            # Should get the custom response
             response_start = sent_messages[0]
             self.assertEqual(response_start["type"], "http.response.start")
             self.assertEqual(response_start["status"], 200)
 
-            # Check body - dict should be converted to string
             response_body = sent_messages[1]
             self.assertEqual(response_body["type"], "http.response.body")
-            # The dict gets str() applied, which gives something like
-            # "{'status': 'ok', 'count': 42}"
             self.assertIn(b"status", response_body["body"])
             self.assertIn(b"ok", response_body["body"])
         finally:
-            # Clean up
             from mumulib.consumers import _consumer_adapters
 
             if DictResponseObject in _consumer_adapters:
                 del _consumer_adapters[DictResponseObject]
 
     def test_special_response_with_non_string_leaf(self):
-        """Wrapper to run async test"""
         asyncio.run(self.async_test_special_response_with_non_string_leaf())
 
     async def async_test_special_response_exception_during_produce(self):
-        """Test that SpecialResponse raised as exception during produce is handled"""
         from mumulib.mumutypes import HTTPResponse
         from mumulib.producers import add_producer
 
-        # Create an object with a producer that raises SpecialResponse
         class ProducerObject:
             async def __aiter__(self):
-                # Raise SpecialResponse as exception during iteration
                 raise HTTPResponse(403, "Forbidden by producer")
                 yield
 
@@ -880,16 +775,13 @@ class TestExceptionHandling(unittest.TestCase):
 
             await app(scope, receive, send)
 
-            # Should get the special response
             response_start = sent_messages[0]
             self.assertEqual(response_start["type"], "http.response.start")
             self.assertEqual(response_start["status"], 403)
 
-            # Check body contains the leaf object
             response_body = sent_messages[1]
             self.assertIn(b"Forbidden by producer", response_body["body"])
         finally:
-            # Clean up
             from mumulib.producers import _producer_adapters
 
             if (
@@ -899,14 +791,11 @@ class TestExceptionHandling(unittest.TestCase):
                 del _producer_adapters["*/*"][ProducerObject]
 
     def test_special_response_exception_during_produce(self):
-        """Wrapper to run async test"""
         asyncio.run(self.async_test_special_response_exception_during_produce())
 
     async def async_test_generic_exception_during_produce(self):
-        """Test that generic exception during produce returns 500"""
         from mumulib.producers import add_producer
 
-        # Create an object with a producer that raises an exception
         class BrokenProducer:
             async def __aiter__(self):
                 raise RuntimeError("Producer error during iteration")
@@ -940,19 +829,15 @@ class TestExceptionHandling(unittest.TestCase):
 
             await app(scope, receive, send)
 
-            # Should get 500 error
             response_start = sent_messages[0]
             self.assertEqual(response_start["type"], "http.response.start")
             self.assertEqual(response_start["status"], 500)
 
-            # Check error message
             response_body = sent_messages[1]
             body_data = json.loads(response_body["body"].decode("utf-8"))
             self.assertEqual(body_data["error"], "Internal Server Error")
-            # The client is told the status alone; the error is logged
             self.assertNotIn("Producer error", json.dumps(body_data))
         finally:
-            # Clean up
             from mumulib.producers import _producer_adapters
 
             if (
@@ -962,13 +847,11 @@ class TestExceptionHandling(unittest.TestCase):
                 del _producer_adapters["*/*"][BrokenProducer]
 
     def test_generic_exception_during_produce(self):
-        """Wrapper to run async test"""
         with self.assertLogs("mumulib.server", "ERROR") as logs:
             asyncio.run(self.async_test_generic_exception_during_produce())
         self.assertIn("Producer error", logs.output[0])
 
     async def async_test_special_response_exception_after_first_chunk(self):
-        """Test SpecialResponse exception after first chunk sent (line 237->240)"""
         from mumulib.mumutypes import HTTPResponse
         from mumulib.producers import add_producer
 
@@ -976,9 +859,7 @@ class TestExceptionHandling(unittest.TestCase):
             pass
 
         async def produce_then_special_response(thing, state):
-            """Producer that yields a chunk, then raises SpecialResponse"""
             yield "First chunk"
-            # After first chunk is sent, raise SpecialResponse
             raise HTTPResponse(403, "Delayed forbidden")
 
         add_producer(
@@ -1011,16 +892,13 @@ class TestExceptionHandling(unittest.TestCase):
 
             await app(scope, receive, send)
 
-            # Should have sent the first chunk normally
             self.assertEqual(sent_messages[0]["type"], "http.response.start")
             self.assertEqual(sent_messages[1]["body"], b"First chunk")
 
-            # Final body should contain the SpecialResponse leaf_object
             final_body = sent_messages[-1]
             self.assertEqual(final_body["type"], "http.response.body")
             self.assertIn(b"Delayed forbidden", final_body["body"])
         finally:
-            # Clean up
             from mumulib.producers import _producer_adapters
 
             if "*/*" in _producer_adapters:
@@ -1028,20 +906,16 @@ class TestExceptionHandling(unittest.TestCase):
                     del _producer_adapters["*/*"][DelayedSpecialResponseProducer]
 
     def test_special_response_exception_after_first_chunk(self):
-        """Wrapper to run async test"""
         asyncio.run(self.async_test_special_response_exception_after_first_chunk())
 
     async def async_test_generic_exception_after_first_chunk(self):
-        """Test generic exception after first chunk sent (line 243->250)"""
         from mumulib.producers import add_producer
 
         class DelayedExceptionProducer:
             pass
 
         async def produce_then_error(thing, state):
-            """Producer that yields a chunk, then raises generic exception"""
             yield "First chunk"
-            # After first chunk is sent, raise a generic exception
             raise RuntimeError("Delayed error")
 
         add_producer(DelayedExceptionProducer, produce_then_error, "*/*")
@@ -1072,19 +946,15 @@ class TestExceptionHandling(unittest.TestCase):
 
             await app(scope, receive, send)
 
-            # Should have sent the first chunk normally
             self.assertEqual(sent_messages[0]["type"], "http.response.start")
             self.assertEqual(sent_messages[1]["body"], b"First chunk")
 
-            # Final body should contain the error as JSON
             final_body = sent_messages[-1]
             self.assertEqual(final_body["type"], "http.response.body")
             body_data = json.loads(final_body["body"].decode("utf-8"))
             self.assertEqual(body_data["error"], "Internal Server Error")
-            # The client is told the status alone; the error is logged
             self.assertNotIn("Delayed error", json.dumps(body_data))
         finally:
-            # Clean up
             from mumulib.producers import _producer_adapters
 
             if "*/*" in _producer_adapters:
@@ -1092,25 +962,19 @@ class TestExceptionHandling(unittest.TestCase):
                     del _producer_adapters["*/*"][DelayedExceptionProducer]
 
     def test_generic_exception_after_first_chunk(self):
-        """Wrapper to run async test"""
         with self.assertLogs("mumulib.server", "ERROR") as logs:
             asyncio.run(self.async_test_generic_exception_after_first_chunk())
         self.assertIn("Delayed error", logs.output[0])
 
 
 class TestSpecialResponseWithWriter(unittest.TestCase):
-    """Test handling of SpecialResponse with writer callback in produce"""
-
     async def async_test_special_response_with_writer(self):
-        """Test that SpecialResponse with writer callback is handled correctly"""
         from mumulib.mumutypes import SpecialResponse
         from mumulib.producers import add_producer
 
-        # Track writer execution
         writer_called = {"value": False}
 
         async def test_writer(send, receive):
-            """A writer that sends additional data"""
             writer_called["value"] = True
             await send(
                 {
@@ -1121,26 +985,21 @@ class TestSpecialResponseWithWriter(unittest.TestCase):
             )
 
         class WriterProducerObject:
-            """Object with a producer that yields SpecialResponse with writer"""
-
             pass
 
         async def produce_with_writer(thing, state):
-            """Producer that yields a SpecialResponse with a writer, then more chunks"""
             yield SpecialResponse(
                 {
                     "type": "http.response.start",
                     "status": 200,
                     "headers": [(b"content-type", b"text/plain")],
                 },
-                "Initial response",  # leaf_object as string (will be encoded)
+                "Initial response",
                 test_writer,
             )
-            # Yield a second chunk to cover the else clause for additional chunks
             yield "Second chunk from producer"
 
         try:
-            # Register the producer (type, producer_func, mimetype)
             add_producer(WriterProducerObject, produce_with_writer, "*/*")
 
             root = {"test": WriterProducerObject()}
@@ -1168,7 +1027,6 @@ class TestSpecialResponseWithWriter(unittest.TestCase):
 
             await app(scope, receive, send)
 
-            # Verify the response includes the special response headers
             response_start = sent_messages[0]
             self.assertEqual(response_start["type"], "http.response.start")
             self.assertEqual(response_start["status"], 200)
@@ -1177,34 +1035,28 @@ class TestSpecialResponseWithWriter(unittest.TestCase):
                 [(b"content-type", b"text/plain; charset=UTF-8")],
             )
 
-            # Verify the initial body was sent (from SpecialResponse leaf_object)
             response_body_1 = sent_messages[1]
             self.assertEqual(response_body_1["type"], "http.response.body")
             self.assertEqual(response_body_1["body"], b"Initial response")
             self.assertTrue(response_body_1["more_body"])
 
-            # Verify the writer was called and sent additional data
             self.assertTrue(writer_called["value"])
             response_body_2 = sent_messages[2]
             self.assertEqual(response_body_2["type"], "http.response.body")
             self.assertEqual(response_body_2["body"], b"Additional data from writer")
-            # Note: more_body should be False from the writer
             self.assertFalse(response_body_2["more_body"])
 
-            # Verify the second chunk from producer was sent (covers lines 229-230)
             response_body_3 = sent_messages[3]
             self.assertEqual(response_body_3["type"], "http.response.body")
             self.assertEqual(response_body_3["body"], b"Second chunk from producer")
             self.assertTrue(response_body_3["more_body"])
 
-            # The end of the body, adding nothing to it
             response_body_4 = sent_messages[4]
             self.assertEqual(response_body_4["type"], "http.response.body")
             self.assertEqual(response_body_4["body"], b"")
             self.assertFalse(response_body_4["more_body"])
 
         finally:
-            # Clean up
             from mumulib.producers import _producer_adapters
 
             if (
@@ -1214,21 +1066,16 @@ class TestSpecialResponseWithWriter(unittest.TestCase):
                 del _producer_adapters["*/*"][WriterProducerObject]
 
     def test_special_response_with_writer(self):
-        """Wrapper to run async test"""
         asyncio.run(self.async_test_special_response_with_writer())
 
     async def async_test_special_response_without_writer(self):
-        """Test that SpecialResponse without writer callback is handled correctly"""
         from mumulib.mumutypes import SpecialResponse
         from mumulib.producers import add_producer
 
         class NoWriterProducerObject:
-            """Object with a producer that yields SpecialResponse without writer"""
-
             pass
 
         async def produce_without_writer(thing, state):
-            """Producer that yields a SpecialResponse without writer callback"""
             yield SpecialResponse(
                 {
                     "type": "http.response.start",
@@ -1237,10 +1084,8 @@ class TestSpecialResponseWithWriter(unittest.TestCase):
                 },
                 "Response without writer",
             )
-            # No writer parameter, so chunk.writer will be None
 
         try:
-            # Register the producer (type, producer_func, mimetype)
             add_producer(NoWriterProducerObject, produce_without_writer, "*/*")
 
             root = {"test": NoWriterProducerObject()}
@@ -1268,7 +1113,6 @@ class TestSpecialResponseWithWriter(unittest.TestCase):
 
             await app(scope, receive, send)
 
-            # Verify the response includes the special response headers
             response_start = sent_messages[0]
             self.assertEqual(response_start["type"], "http.response.start")
             self.assertEqual(response_start["status"], 200)
@@ -1277,20 +1121,17 @@ class TestSpecialResponseWithWriter(unittest.TestCase):
                 [(b"content-type", b"text/plain; charset=UTF-8")],
             )
 
-            # Verify the body was sent
             response_body_1 = sent_messages[1]
             self.assertEqual(response_body_1["type"], "http.response.body")
             self.assertEqual(response_body_1["body"], b"Response without writer")
             self.assertTrue(response_body_1["more_body"])
 
-            # The end of the body, adding nothing to it
             response_body_2 = sent_messages[2]
             self.assertEqual(response_body_2["type"], "http.response.body")
             self.assertEqual(response_body_2["body"], b"")
             self.assertFalse(response_body_2["more_body"])
 
         finally:
-            # Clean up
             from mumulib.producers import _producer_adapters
 
             if (
@@ -1300,15 +1141,11 @@ class TestSpecialResponseWithWriter(unittest.TestCase):
                 del _producer_adapters["*/*"][NoWriterProducerObject]
 
     def test_special_response_without_writer(self):
-        """Wrapper to run async test"""
         asyncio.run(self.async_test_special_response_without_writer())
 
 
 class TestUnreadableBodies(unittest.TestCase):
-    """A body that cannot be read is the client's fault, and not a 413"""
-
     def request(self, method, content_type, body):
-        """The status and error type of one request to a small app"""
         app = consumers_app({"data": "test"})
         sent_messages = []
 
@@ -1459,7 +1296,6 @@ class TestUnreadableBodies(unittest.TestCase):
 
     def test_malformed_multipart_is_400(self):
         boundary = b"multipart/form-data; boundary=XyZ"
-        # No blank line between a part's headers and its content
         self.assertEqual(
             self.request(
                 "POST", boundary, b"--XyZ\r\nContent-Disposition: x\r\n--XyZ--"
@@ -1469,14 +1305,10 @@ class TestUnreadableBodies(unittest.TestCase):
 
 
 class TestRequestSizeLimits(unittest.TestCase):
-    """Test request body size limit enforcement"""
-
     async def async_test_json_size_limit_exceeded(self):
-        """Test that oversized JSON body triggers 413 error"""
         root = {"data": "test"}
         app = consumers_app(root)
 
-        # Create a body that exceeds the default limit (10MB)
         oversized_body = json.dumps(
             {"data": "x" * (DEFAULT_MAX_BODY_SIZE + 1000)}
         ).encode("utf-8")
@@ -1499,26 +1331,21 @@ class TestRequestSizeLimits(unittest.TestCase):
 
         await app(scope, receive, send)
 
-        # Should get 413 Payload Too Large error
         response_start = sent_messages[0]
         self.assertEqual(response_start["type"], "http.response.start")
         self.assertEqual(response_start["status"], 413)
 
-        # Check error message
         response_body = sent_messages[1]
         body_data = json.loads(response_body["body"].decode("utf-8"))
         self.assertEqual(body_data["error"], "Payload Too Large")
 
     def test_json_size_limit_exceeded(self):
-        """Wrapper to run async test"""
         asyncio.run(self.async_test_json_size_limit_exceeded())
 
     async def async_test_urlencoded_size_limit_exceeded(self):
-        """Test that oversized urlencoded body triggers 413 error"""
         root = {"data": "test"}
         app = consumers_app(root)
 
-        # Create a body that exceeds the default limit (10MB)
         oversized_body = ("key=" + "x" * (DEFAULT_MAX_BODY_SIZE + 1000)).encode("utf-8")
 
         sent_messages = []
@@ -1539,26 +1366,21 @@ class TestRequestSizeLimits(unittest.TestCase):
 
         await app(scope, receive, send)
 
-        # Should get 413 Payload Too Large error
         response_start = sent_messages[0]
         self.assertEqual(response_start["type"], "http.response.start")
         self.assertEqual(response_start["status"], 413)
 
-        # Check error message
         response_body = sent_messages[1]
         body_data = json.loads(response_body["body"].decode("utf-8"))
         self.assertEqual(body_data["error"], "Payload Too Large")
 
     def test_urlencoded_size_limit_exceeded(self):
-        """Wrapper to run async test"""
         asyncio.run(self.async_test_urlencoded_size_limit_exceeded())
 
     async def async_test_multipart_size_limit_exceeded(self):
-        """Test that oversized multipart body triggers 413 error"""
         root = {"data": "test"}
         app = consumers_app(root)
 
-        # Create a body that exceeds the default limit (10MB)
         oversized_content = b"x" * (DEFAULT_MAX_BODY_SIZE + 1000)
         oversized_body = (
             b"------WebKitFormBoundary7MA4YWxkTrZu0gW\r\n"
@@ -1591,23 +1413,19 @@ class TestRequestSizeLimits(unittest.TestCase):
 
         await app(scope, receive, send)
 
-        # Should get 413 Payload Too Large error
         response_start = sent_messages[0]
         self.assertEqual(response_start["type"], "http.response.start")
         self.assertEqual(response_start["status"], 413)
 
-        # Check error message
         response_body = sent_messages[1]
         body_data = json.loads(response_body["body"].decode("utf-8"))
         self.assertEqual(body_data["error"], "Payload Too Large")
 
     def test_multipart_size_limit_exceeded(self):
-        """Wrapper to run async test"""
         asyncio.run(self.async_test_multipart_size_limit_exceeded())
 
 
 async def get(root, path, method="GET"):
-    """The response start and the whole body, for one request to root's app."""
     sent = []
 
     async def send(message):
@@ -1617,8 +1435,6 @@ async def get(root, path, method="GET"):
         return {"type": "http.request", "body": b"", "more_body": False}
 
     scope = {"type": "http", "method": method, "path": path, "headers": []}
-    # A data directory of its own: a Persist reached writes its file there,
-    # not in var/data beside wherever the tests are run
     with tempfile.TemporaryDirectory() as data:
         app = consumers_app(root, data=data)
         await app({**scope, "state": {}}, receive, send)
@@ -1628,8 +1444,6 @@ async def get(root, path, method="GET"):
 
 
 class Client:
-    """One client of an app's event stream: what it was sent, and a way to go."""
-
     def __init__(self, app, path="/events.sse", send_blocks=None):
         self.sent = []
         self.receives = 0
@@ -1644,7 +1458,6 @@ class Client:
             return {"type": "http.disconnect"}
 
         async def send(message):
-            # A stalled connection: the event's send waits until let through
             body = message.get("body", b"")
             if self.send_blocks is not None and body.startswith(b"data: "):
                 await self.send_blocks.wait()
@@ -1667,14 +1480,11 @@ class Client:
 
 
 async def settle():
-    """Let every task that can run, run, until none can."""
     for _ in range(50):
         await asyncio.sleep(0)
 
 
 class TestEventSource(unittest.IsolatedAsyncioTestCase):
-    """Server-sent events: each item put goes to every stream open then."""
-
     def setUp(self):
         self.events = EventSource()
         self.app = consumers_app({"events": self.events})
@@ -1748,7 +1558,6 @@ class TestEventSource(unittest.IsolatedAsyncioTestCase):
         await client.go()
         self.assertEqual(self.events.listeners, 0)
         self.assertFalse(client.sent[-1]["more_body"])
-        # Putting with no one to hear is nothing
         self.events.put("to no one")
 
     async def test_one_receive_for_the_whole_stream(self):
@@ -1758,7 +1567,6 @@ class TestEventSource(unittest.IsolatedAsyncioTestCase):
             self.events.put(n)
             await settle()
         self.assertIn(b"data: 99\n\n", client.body)
-        # The body's, then one waiting for the client to go: not one an event
         self.assertEqual(client.receives, 2)
         await client.go()
 
@@ -1768,8 +1576,6 @@ class TestEventSource(unittest.IsolatedAsyncioTestCase):
         stalled = asyncio.Event()
         slow, fine = Client(self.app, send_blocks=stalled), Client(self.app)
         await settle()
-        # The slow one takes the first and stalls sending it; its buffer then
-        # fills, and the next is one too many
         for n in range(4):
             self.events.put(n)
             await settle()
@@ -1777,12 +1583,10 @@ class TestEventSource(unittest.IsolatedAsyncioTestCase):
         stalled.set()
         await slow.task
         self.assertFalse(slow.sent[-1]["more_body"])
-        # The other heard everything
         self.assertIn(b"data: 3\n\n", fine.body)
         await fine.go()
 
     async def test_a_cancelled_stream_leaves_nothing_behind(self):
-        # As the server shutting down cancels it
         client = Client(self.app)
         await settle()
         client.task.cancel()
@@ -1800,8 +1604,6 @@ class TestEventSource(unittest.IsolatedAsyncioTestCase):
 
 
 class Lifespan:
-    """An app's lifespan, as a server runs it: started, and later shut down."""
-
     def __init__(self, app):
         self.incoming = asyncio.Queue()
         self.sent = []
@@ -1823,7 +1625,6 @@ class Lifespan:
 
 
 async def write(app, method, path, body=None):
-    """The status of one request to app, with body as JSON if given."""
     sent = []
     data = json.dumps(body).encode() if body is not None else b""
 
@@ -1840,8 +1641,6 @@ async def write(app, method, path, body=None):
 
 
 class TestChanges(unittest.IsolatedAsyncioTestCase):
-    """Given changes, each request that changed something puts its URL there."""
-
     def setUp(self):
         self.changes = EventSource()
 
@@ -1863,7 +1662,6 @@ class TestChanges(unittest.IsolatedAsyncioTestCase):
         self.app = consumers_app(self.root, changes=self.changes)
 
     async def heard(self, *requests):
-        """The URLs a listener hears while requests are made."""
         listener = Client(self.app, "/changes.sse")
         await settle()
         statuses = [await write(self.app, *request) for request in requests]
@@ -1894,13 +1692,10 @@ class TestChanges(unittest.IsolatedAsyncioTestCase):
 
         self.root["shelf"] = Shelf()
         statuses, urls = await self.heard(
-            # The resource's own, at its URL, whatever type it is written as
             ("PUT", "/shelf.json", "x"),
             ("PUT", "/shelf.txt", "x"),
-            # Inside it, in a list of its own: the resource is what changed
             ("PUT", "/shelf/books/0.json", "c"),
             ("PUT", "/shelf/books/last.json", "d"),
-            # And a resource inside it is nearer still
             ("PUT", "/shelf/inner/deeper.json", "x"),
         )
         self.assertEqual(statuses, [200, 200, 204, 201, 200])
@@ -1925,7 +1720,7 @@ class TestChanges(unittest.IsolatedAsyncioTestCase):
         await listener.go()
         self.assertIn(b'data: "/"', listener.body)
         status, headers, body = await get(self.root, "/mumulib/live.js")
-        self.assertEqual(status, 404)  # get() builds an app without changes
+        self.assertEqual(status, 404)
         sent = []
 
         async def send(message):
@@ -1943,7 +1738,6 @@ class TestChanges(unittest.IsolatedAsyncioTestCase):
         await self.app({**scope, "state": {}}, receive, send)
         self.assertEqual(sent[0]["status"], 200)
         self.assertIn(b"data-live", b"".join(m.get("body", b"") for m in sent[1:]))
-        # Read-only, and nothing of root's is shadowed but its own mumulib
         self.assertEqual(await write(self.app, "PUT", "/mumulib/live.js", "x"), 405)
 
     async def test_what_changed_nothing_puts_nothing(self):
@@ -1964,14 +1758,10 @@ class TestChanges(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await write(app, "PUT", "/todos/0.json", "b"), 204)
         await settle()
         await listener.go()
-        # The ping, and no event after it
         self.assertEqual(listener.body.count(b"data: "), 1)
 
 
 class TestServesTheBrowserBuild(unittest.TestCase):
-    """/mumulib/browser/ is the TypeScript library's browser build, as make
-    dist copies it into the package: here, a stand-in of the test's own."""
-
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
@@ -1994,8 +1784,6 @@ class TestServesTheBrowserBuild(unittest.TestCase):
                 self.assertEqual(body, (self.browser / name).read_bytes())
 
     def test_each_module_is_cached_by_its_file(self):
-        # Shared by every page that imports it: asked again, only whether
-        # it changed, as any file of a published directory is
         _, headers, _ = asyncio.run(get({}, "/mumulib/browser/app.mjs"))
         self.assertEqual(headers[b"cache-control"], b"no-cache")
         self.assertEqual(headers[b"etag"], file_etag(self.browser / "app.mjs"))
@@ -2033,15 +1821,10 @@ class TestServesTheBrowserBuild(unittest.TestCase):
 
 
 class TestStreamsEndOnSignal(unittest.IsolatedAsyncioTestCase):
-    """SIGINT or SIGTERM ends every event stream, then reaches the server's
-    own handler, so the server's wait for open responses ends at once."""
-
     def setUp(self):
-        # Whatever these tests set, the process's own handlers come back
         for signum in (signal.SIGINT, signal.SIGTERM):
             self.addCleanup(signal.signal, signum, signal.getsignal(signum))
         self.heard = []
-        # The server's handler, as uvicorn's is set before the app starts
         signal.signal(signal.SIGTERM, lambda signum, frame: self.heard.append(signum))
         self.events, self.others = EventSource(), EventSource()
         self.app = consumers_app({"events": self.events, "others": self.others})
@@ -2099,7 +1882,6 @@ class TestStreamsEndOnSignal(unittest.IsolatedAsyncioTestCase):
         await lifespan.shut_down()
 
     async def test_the_default_is_still_the_default(self):
-        # SIG_DFL for SIGTERM ends the process; raise_signal is that, here
         signal.signal(signal.SIGTERM, signal.SIG_DFL)
         lifespan = Lifespan(self.app)
         await lifespan.start()
@@ -2125,8 +1907,6 @@ class TestStreamsEndOnSignal(unittest.IsolatedAsyncioTestCase):
 
 
 class TestUrlNamesTheType(unittest.TestCase):
-    """The extension on a URL is the only thing that sets the reply's type."""
-
     def test_a_url_without_an_extension_is_not_found(self):
         status, _, body = asyncio.run(get({"todos": [1]}, "/todos"))
         self.assertEqual(status, 404)
@@ -2145,19 +1925,15 @@ class TestUrlNamesTheType(unittest.TestCase):
         status, headers, body = asyncio.run(get(root, "/motto.txt"))
         self.assertEqual((status, body.strip()), (200, b"write it"))
         self.assertEqual(headers[b"content-type"], b"text/plain; charset=UTF-8")
-        # Text is never HTML: a string there could be anyone's markup
         self.assertEqual(asyncio.run(get(root, "/motto.html"))[0], 404)
 
     def test_a_container_has_one_url_per_type(self):
         root = {"todos": ["write it"]}
-        # Its HTML is its slash, for people in browsers
         status, headers, _ = asyncio.run(get(root, "/todos/"))
         self.assertEqual(status, 200)
         self.assertEqual(headers[b"content-type"], b"text/html; charset=UTF-8")
-        # Any other type is its name, as a leaf's is
         status, _, body = asyncio.run(get(root, "/todos.json"))
         self.assertEqual((status, json.loads(body)), (200, ["write it"]))
-        # And nothing else: not HTML by its name, and no index spelled out
         for path in (
             "/todos.html",
             "/todos/index.html",
@@ -2168,7 +1944,6 @@ class TestUrlNamesTheType(unittest.TestCase):
                 self.assertEqual(asyncio.run(get(root, path))[0], 404)
 
     def test_the_index_entry_is_the_slash_and_only_the_slash(self):
-        # A dict with a front page still has its data by name
         root = {"todos": {"index": Markup("<p>my todos</p>"), "a": 1}}
         _, _, body = asyncio.run(get(root, "/todos/"))
         self.assertEqual(body.strip(), b"<p>my todos</p>")
@@ -2218,15 +1993,11 @@ class TestUrlNamesTheType(unittest.TestCase):
             return sent[0]["status"]
 
         self.assertEqual(asyncio.run(put()), 204)
-        # What was put is what comes back, and nothing else was written
         self.assertEqual(root, {"index": "new"})
-        # What a client writes is text, and never served as HTML: a visitor's
-        # string at / would be anyone's page
         status, _, _ = asyncio.run(get(root, "/"))
         self.assertEqual(status, 404)
 
     def test_index_is_only_special_last(self):
-        # In the middle of a path it is a key like any other
         root = {"index": {"b": "under index"}, "b": "at the root"}
         _, _, body = asyncio.run(get(root, "/index/b.json"))
         self.assertEqual(json.loads(body), "under index")
@@ -2290,13 +2061,10 @@ class TestUrlNamesTheType(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(headers[b"content-type"], b"application/json; charset=UTF-8")
         self.assertEqual(headers[b"x-kept"], b"1")
-        # Bytes go out as they are, not as the text of their repr
         self.assertTrue(body.startswith(b"\x00\x01binary"))
 
 
 class TestFunctionsInTheTree(unittest.TestCase):
-    """A function a URL ends at is its own producer, called as f(state)."""
-
     def setUp(self):
         self.calls = []
 
@@ -2364,7 +2132,6 @@ class TestFunctionsInTheTree(unittest.TestCase):
 
         asyncio.run(call())
         [state] = self.calls
-        # By lowercase name; a repeated one joined, as HTTP reads it
         self.assertEqual(
             state["headers"],
             {"authorization": "Bearer s3cret", "accept-language": "en, fr"},
@@ -2393,8 +2160,6 @@ class TestFunctionsInTheTree(unittest.TestCase):
 
 
 class TestTextAndListings(unittest.TestCase):
-    """Text is its own content; a container's slash lists what is in it."""
-
     def test_strings_and_numbers_are_text_and_json_alone(self):
         root = {"motto": "mumu", "count": 3, "ratio": 0.5}
         for path, expected in [
@@ -2407,7 +2172,6 @@ class TestTextAndListings(unittest.TestCase):
             with self.subTest(path=path):
                 status, _, body = asyncio.run(get(root, path))
                 self.assertEqual((status, body.strip()), (200, expected))
-        # As markup, or code, a string could be anyone's: not found
         for path in (
             "/motto.html",
             "/ratio.html",
@@ -2447,7 +2211,6 @@ class TestTextAndListings(unittest.TestCase):
                     self.assertEqual(asyncio.run(get(root, path))[0], status)
 
     def test_true_and_false_are_json_alone(self):
-        # (None is not found at all: a consumer's None is "not found")
         root = {"on": True, "off": False}
         self.assertEqual(asyncio.run(get(root, "/on.json"))[2].strip(), b"true")
         self.assertEqual(asyncio.run(get(root, "/off.json"))[2].strip(), b"false")
@@ -2559,26 +2322,20 @@ class TestTextAndListings(unittest.TestCase):
             "guarded": GetOnly({"inner": {"x": 1}}),
             "kept": Persist({"sub": {"x": 1}}),
         }
-        # A resource is named as a file: its page, not a slash it has not got
         _, _, body = asyncio.run(get(root, "/page/items/"))
         self.assertIn(b'<a href="/page.html">Parent Directory</a>', body)
-        # Unless its page is its index, at its slash
         _, _, body = asyncio.run(get(root, "/indexed/items/"))
         self.assertIn(b'<a href="/indexed/">Parent Directory</a>', body)
-        # A guard at a container's URL is that container: the parent above it
         _, _, body = asyncio.run(get(root, "/guarded/inner/"))
         self.assertIn(b'<a href="/guarded/">Parent Directory</a>', body)
-        # A persist's slash is its document's listing
         _, _, body = asyncio.run(get(root, "/kept/sub/"))
         self.assertIn(b'<a href="/kept/">Parent Directory</a>', body)
 
     def test_a_parent_with_no_page_to_show_is_no_link(self):
         from mumulib.consumers import parent_link
 
-        # Walked through something that is neither a container nor has HTML
         state = {"url": "/x/y/", "walked": [(object(), "/x"), ({}, "/x/y")]}
         self.assertIsNone(parent_link(state))
-        # And the root has none, nor a listing reached with nothing walked
         self.assertIsNone(parent_link({"url": "/"}))
         self.assertIsNone(parent_link({"url": "/x/y/"}))
 
@@ -2602,11 +2359,7 @@ class TestTextAndListings(unittest.TestCase):
 
 
 class TestHead(unittest.TestCase):
-    """HEAD is answered wherever GET is, as GET, without the body."""
-
     def sent(self, root, method, path, headers=()):
-        """Every message the app sends for one request; a receive that never
-        says the client has gone, so nothing may wait on it."""
 
         messages = []
         first = True
@@ -2662,7 +2415,6 @@ class TestHead(unittest.TestCase):
     def test_a_stream_that_never_ends_is_not_waited_for(self):
         async def forever(state):
             while True:
-                # Back to the loop each time, so a test that waits fails
                 await asyncio.sleep(0)
                 yield "more"
 
@@ -2702,8 +2454,6 @@ class TestHead(unittest.TestCase):
 
 
 class TestCrossOrigin(unittest.TestCase):
-    """A write a browser sends from another origin is refused, 403"""
-
     def request(self, method, headers, root=None, changes=None):
         root = {"notes": {"a": "first"}} if root is None else root
         sent = []
@@ -2730,7 +2480,6 @@ class TestCrossOrigin(unittest.TestCase):
             [(b"sec-fetch-site", b"same-origin")],
             [(b"sec-fetch-site", b"none")],
             [(b"origin", b"http://example.com"), (b"host", b"example.com")],
-            # The scheme a proxy in front may have changed is left aside
             [(b"origin", b"https://Example.com:8443"), (b"host", b"example.com:8443")],
             [(b"Sec-Fetch-Site", b"same-origin")],
         ]:
@@ -2744,7 +2493,6 @@ class TestCrossOrigin(unittest.TestCase):
             for headers in [
                 [(b"sec-fetch-site", b"cross-site")],
                 [(b"sec-fetch-site", b"same-site")],
-                # Sec-Fetch-Site is believed over Origin
                 [
                     (b"sec-fetch-site", b"cross-site"),
                     (b"origin", b"http://example.com"),

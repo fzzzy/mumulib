@@ -13,8 +13,6 @@ from mumulib.static import is_fresh as _is_fresh
 
 
 class PersistCase(unittest.TestCase):
-    """A persist, its root and its data directory, and a request to them."""
-
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
@@ -23,7 +21,6 @@ class PersistCase(unittest.TestCase):
         self.root = {"people": self.people}
 
     def call(self, method, path, body=None, root=None, changes=None, match=None):
-        """The status, headers, body messages and body of one request."""
         sent = []
 
         async def send(message):
@@ -67,8 +64,6 @@ class TestPersist(PersistCase):
 
     def test_get_is_the_file_streamed_as_it_is_on_disk(self):
         self.call("GET", "/people/ada.json")
-        # Written by hand: what is served is the file's bytes, not the
-        # document's JSON made again
         (self.data / "people.json").write_text('{"spaced" :  1}')
         with mock.patch.object(static, "CHUNK_SIZE", 4):
             status, headers, bodies, body = self.call("GET", "/people.json")
@@ -144,7 +139,6 @@ class TestPersist(PersistCase):
         asyncio.run(thing.write())
 
         async def go():
-            # Asked for with no file: the document, made into JSON
             return [c async for c in persist._produce_persist_json(thing, {})]
 
         self.assertEqual(asyncio.run(go()), ["{}"])
@@ -180,7 +174,6 @@ class TestCaching(PersistCase):
     def test_a_write_is_a_new_etag(self):
         etag = self.etag("/people.json")
         status, headers, _, _ = self.call("PUT", "/people/ada/name.json", "Ada L")
-        # A write's own answer is not cached
         self.assertEqual(status, 204)
         self.assertNotIn(b"etag", headers)
         self.assertNotEqual(self.etag("/people.json"), etag)

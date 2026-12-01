@@ -10,7 +10,6 @@ from mumulib.mumutypes import Message
 def request(
     path: str, method: str = "GET", body: bytes = b"", content_type: bytes = b""
 ) -> tuple[int, bytes, bytes]:
-    """The status, Content-Type and body of one request to the example."""
     sent: list[Message] = []
 
     async def send(message: Message) -> None:

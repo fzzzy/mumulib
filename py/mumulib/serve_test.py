@@ -8,13 +8,10 @@ from mumulib import serve
 
 
 async def held(reader, writer):
-    """A connection's handler that does not end: an event stream's."""
     await asyncio.sleep(3600)
 
 
 async def a_server_with_a_client_connected():
-    """A listening server, closed, with a client still connected to it and
-    its handler going, as a browser's event stream is."""
     server = await asyncio.start_server(held, "127.0.0.1", 0)
     port = server.sockets[0].getsockname()[1]
     _, writer = await asyncio.open_connection("127.0.0.1", port)
@@ -25,7 +22,6 @@ async def a_server_with_a_client_connected():
 
 class TestShutdown(unittest.TestCase):
     def test_python_waits_on_the_client(self):
-        # Why: the server's own wait_closed is not over while one is open
         async def go():
             server, writer = await a_server_with_a_client_connected()
             with self.assertRaises(TimeoutError):

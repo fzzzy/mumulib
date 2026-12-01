@@ -1,13 +1,13 @@
-"""Live elements: parts of a server-built page that keep themselves up to date.
+"""Live elements: parts of a server-built page that update themselves.
 
     make server SERVER=live
 
-The page is built here, by a function, each time it is asked for. Given
-changes, consumers_app announces the URL of what each write changed, and
-serves live.js, which tags.page(..., live=True) links. An element with an
-id and data-live watches one URL; when a change announces it, live.js
-fetches the page again and puts the fresh element with that id in place of
-the old one. Nothing else on the page is touched.
+A function here builds the page each time it's requested. With changes
+set, consumers_app announces the URL of whatever each write changed, and
+serves live.js, which tags.page(..., live=True) links to. An element with
+an id and data-live watches one URL. When that URL is announced, live.js
+fetches the page again and replaces the old element with the new one that
+has the same id. Nothing else on the page changes.
 
     GET    /                              the page
     GET    /counters/apples.json          {"count": 0}
@@ -17,22 +17,23 @@ the old one. Nothing else on the page is touched.
     GET    /mumulib/live.js               the script that follows them
 
 Each counter is a Persist, which knows its own URL, so a write anywhere in
-it announces that URL: its row watches it, data-live="/counters/apples",
-and is the only thing replaced. The title is a plain entry of the root, with
-nothing above it that knows its URL, so a write to it announces /. The
-heading is data-live with no value, which watches the page's own URL, and
-the page is at /.
+it announces that URL. The counter's row watches it, with
+data-live="/counters/apples", and it's the only thing replaced. The title is
+a plain entry in the root, with nothing above it that knows its URL, so a
+write to it announces /. The heading has data-live with no value, which
+watches the page's own URL, and the page is at /.
 
-The page reads each counter as any client would, with a GET of its URL,
-made to the app itself rather than over a socket. Reaching a Persist is what
-reads its file, so the page never shows a counter as it was made, before
-its file was read: after a restart, say, when no request has yet reached
-it. The title is the root's own, kept in no file, and read as it is.
+The page reads each counter the way any client would, with a GET of its
+URL, sent to the app directly rather than over a socket. Reaching a Persist
+is what loads its file, so the page never shows a counter's starting value
+before its file has been read, for example after a restart when no request
+has reached it yet. The title belongs to the root, isn't saved to a file,
+and is read as is.
 
-The page's one script of its own PUTs: a button its next count, and the
-form its title. The page then waits to hear the change, as every other page
-open does. The form is outside every live element, so what is being typed
-in it is never replaced.
+The page's own script only sends PUTs: a button sends its next count, and
+the form sends its title. The page then waits to hear about the change,
+like every other open page. The form is outside every live element, so
+text you're typing in it is never replaced.
 
 The counters are kept in var/data/counters/. Delete it to start again.
 """
@@ -45,8 +46,8 @@ from mumulib import mumutypes, persist, server, tags
 every = tags.every
 
 SCRIPT = tags.Markup("""
-// A button PUTs its value, and the form its title. Neither changes the page:
-// live.js puts the change in place when it is announced.
+// A button PUTs its value, and the form PUTs the title. Neither changes the
+// page: live.js updates it when the change is announced.
 const put = (url, value) =>
   fetch(url, {
     method: "PUT",
@@ -65,7 +66,7 @@ document.addEventListener("submit", (event) => {
 
 
 async def get(path: str) -> Any:
-    """What a GET of path answers, as JSON: asked of the app itself."""
+    """Return the JSON response to a GET of path, sent to the app itself."""
     sent: list[mumutypes.Message] = []
 
     async def receive() -> mumutypes.Message:
@@ -85,7 +86,8 @@ async def get(path: str) -> Any:
 
 
 def row(name: str, count: int) -> tags.Stan:
-    """One counter's row: watching its own URL, with a button for one more."""
+    """Build one counter's row, which watches its own URL and has a button
+    to add one."""
     return every.li(id=name, live=f"/counters/{name}")[
         name,
         ": ",
@@ -98,13 +100,13 @@ def row(name: str, count: int) -> tags.Stan:
 
 
 async def page(state: mumutypes.State) -> tags.Stan:
-    """The page, from the title and the counters as they are now."""
+    """Build the page from the current title and counters."""
     rows = [
         row(name, (await get(f"/counters/{name}.json"))["count"]) for name in counters
     ]
     return tags.page(
         root["title"],
-        # A bare data-live: it watches the page's own URL, /
+        # data-live with no value watches the page's own URL, /
         every.h1(id="title", live=True)[root["title"]],
         every.ul[rows],
         every.form[

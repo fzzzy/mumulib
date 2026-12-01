@@ -1,58 +1,59 @@
-"""Notes: a Vite page, served by Python, and the data it reads and writes.
+"""Notes: a Vite page served by Python, and the data it reads and writes.
 
     make run SERVER=notes          then http://127.0.0.1:5758/
     make production SERVER=notes   the same, built, without Vite running
 
-The page is ts/pages/notes/, a Vite entry: Page("notes/index.html") serves
-its HTML exactly as Vite made it. Python does not fill it; past the HTML the
-page is TypeScript's, and asks the tree for what it shows. Two plain objects
-are published, and nothing else: the notes, a dict kept in a file, and who
-is here, a dict kept only in memory.
+The page is ts/pages/notes/, a Vite entry. Page("notes/index.html") serves
+its HTML exactly as Vite produced it. Python doesn't fill it in: beyond the
+HTML, the page is TypeScript, and it requests the data it shows. Only two
+plain objects are published: the notes, a dict saved to a file, and who is
+here, a dict kept only in memory.
 
     GET    /                         the page
-    GET    /notes.json               the notes, a Persist: its file, as it is
-    PUT    /notes/k3f9.json          {"text": "Milk", "order": "a1"}: added,
-                                     and the file written
-    PUT    /notes/k3f9/order.json    "a0V": moved, and written
-    PUT    /notes/k3f9/text.json     "Oat milk": edited, and written
-    DELETE /notes/k3f9.json          removed, and written
-    GET    /presence.json            who is here, by a player's id
+    GET    /notes.json               the notes, a Persist, as its file is
+    PUT    /notes/k3f9.json          {"text": "Milk", "order": "a1"}: adds a
+                                     note and saves the file
+    PUT    /notes/k3f9/order.json    "a0V": moves it and saves
+    PUT    /notes/k3f9/text.json     "Oat milk": edits it and saves
+    DELETE /notes/k3f9.json          removes it and saves
+    GET    /presence.json            who is here, by player id
     PUT    /presence/p7.json         {"name": ..., "color": ..., "focus":
                                      "k3f9"}, with Authorization: Bearer
-                                     <key>: here, and seen now
+                                     <key>: marks the player as here now
     DELETE /presence/p7.json         with the same key: the page closed
-    GET    /mumulib/changes.sse      /notes or /presence, as each write to
-                                     them is made
+    GET    /mumulib/changes.sse      /notes or /presence, after each write
+                                     to them
 
-Each note is named by an id the page makes, and never renumbered: its
-place is its order, a string, and the notes are shown sorted by it and then
-by id. Moving a note writes its order alone -- a string between its new
-neighbours' -- so a write never touches another note, and two people's
-writes clash only over one note.
+Each note has an id that the page creates, and it never changes. A note's
+position is its order, a string, and notes are shown sorted by order and
+then by id. Moving a note writes only its order, a string between its new
+neighbors' orders, so a write never touches another note, and two people's
+writes can only conflict over a single note.
 
-The notes need no code: whatever is written is kept. Who is here does --
-the server must say when each player was seen, by its own clock, not each
-page's, and forget a player not seen for a minute. That is a Resource: the
-presence, which keeps a plain dict of who is here as its state, and a
-Player below it for each id, which keeps the server's rules and hands the
-keeping to that dict. A page makes a key for its player and sends it with
-every write, and only a write with the key the player was first put with
-is let through: anyone can see who is here, and no page can move or remove
-another's player. Neither is ever saved, so who is here is not kept across
-a restart. Each page puts its player as its focus moves and every thirty
-seconds, and deletes it as it closes.
+The notes need no code: whatever is written is kept. Presence does need
+code. The server must record when it last saw each player, by its own
+clock rather than each page's, and forget a player it hasn't seen for a
+minute. So presence is a Resource: Presence keeps a plain dict of who is
+here as its state, and a Player below it for each id applies the server's
+rules and stores the result in that dict. A page makes a key for its player
+and sends it with every write, and only writes with the key the player was
+first created with are accepted. Anyone can see who is here, but no page
+can move or remove another page's player. Neither is ever saved, so who is
+here isn't kept across a restart. Each page sends its player when its focus
+moves and every thirty seconds, and deletes it when the page closes.
 
-The page binds both, with mumulib's sync.bind: it fetches each into its
-state, and again whenever it is announced, so every page open shows
-everyone's notes and everyone. A write is a request, and nothing else: the
-page does not change its own copy, and shows its own write when it is
-announced, as anyone's.
+The page binds both objects with mumulib's sync.bind. It fetches each into
+its state, and fetches it again whenever it's announced, so every open page
+shows everyone's notes and everyone who is here. A write is only a request:
+the page doesn't change its own copy, and shows its own write when it's
+announced, like anyone else's.
 
-make run sets MUMULIB_DEVELOPMENT=1 and starts the pages' Vite dev server on
-5757: the page is then asked of it, and the URLs Vite writes in it name it
-in full, so the browser loads the TypeScript from Vite and reloads as it
-changes. make production builds the pages into ts/build/pages, and Python
-serves them, and everything Vite built, under /mumulib-vite/.
+make run sets MUMULIB_DEVELOPMENT=1 and starts the pages' Vite dev server
+on 5757. The page is then requested from Vite, and the URLs Vite writes in
+it point to Vite, so the browser loads the TypeScript from Vite and reloads
+as it changes. make production builds the pages into ts/build/pages, and
+Python serves them, along with everything else Vite built, under
+/mumulib-vite/.
 
 The notes are kept in var/data/notes.json. Delete it to start again.
 """
@@ -64,7 +65,7 @@ from typing import Any
 from mumulib import mumutypes, persist, server, static
 from mumulib.resource import Resource
 
-# Where Vite builds the pages: ts/build/pages in the repository
+# The folder that Vite builds the pages into: ts/build/pages
 PAGES = pathlib.Path(__file__).resolve().parents[2] / "ts" / "build" / "pages"
 
 notes = persist.Persist(
@@ -74,15 +75,18 @@ notes = persist.Persist(
     }
 )
 
-# How long a player not seen is still here
+# How long a player counts as here after it was last seen
 STALE_MS = 60_000
 
 
 class Presence(Resource):
-    """Who is here: each player by id, as its page last put it, and when
-    the server last heard from it. Its state is the plain dict of them --
-    GET /presence.json is Resource's own answer -- and each player's key is
-    kept beside it, never shown."""
+    """Who is here: each player by id, as its page last sent it, and when
+    the server last heard from it.
+
+    Its state is a plain dict of the players, which GET /presence.json
+    returns using Resource's default handler. Each player's key is kept
+    separately and never shown.
+    """
 
     def __init__(self) -> None:
         super().__init__()
@@ -91,11 +95,11 @@ class Presence(Resource):
     async def get_child(
         self, segments: list[str], request: dict[str, Any], send: Any
     ) -> Player:
-        # /presence/p7.json: the player p7, here or not yet
+        # /presence/p7.json is player p7, whether or not it's here yet
         return Player(self, segments[0])
 
     def forget_quiet(self, now: int) -> None:
-        """Forget whoever has not been seen for a minute."""
+        """Forget players that haven't been seen for a minute."""
         for player, entry in list(self.state.items()):
             if now - entry["seen"] >= STALE_MS:
                 del self.state[player]
@@ -103,16 +107,17 @@ class Presence(Resource):
 
 
 class Player(Resource):
-    """One player, written only with the key its first PUT gave it:
-    Authorization: Bearer <key>, on every PUT and DELETE after."""
+    """One player, which can only be written with the key from its first
+    PUT, sent as Authorization: Bearer <key> on every later PUT and
+    DELETE."""
 
     def __init__(self, presence: Presence, player: str) -> None:
         super().__init__(presence.state.get(player, {}))
         self.presence, self.player = presence, player
 
     def check_key(self, request: dict[str, Any]) -> None:
-        """Refuse a request without this player's key, once it has one; and
-        a key given as the first, the key it has from then on."""
+        """Refuse a request without this player's key, once it has one. The
+        first key sent becomes the player's key from then on."""
         auth = request["headers"].get("authorization", "")
         key = auth.removeprefix("Bearer ") if auth.startswith("Bearer ") else ""
         if not key:
@@ -122,7 +127,7 @@ class Player(Resource):
 
     async def handle_PUT(self, request: dict[str, Any]) -> dict[str, Any]:
         now = int(time.time() * 1000)
-        # Forgetting the quiet first: a key a forgotten player had is free
+        # Forget quiet players first, so their keys become free again
         self.presence.forget_quiet(now)
         form = self.form(request)
         name, color = form.text("name"), form.text("color")
@@ -134,7 +139,7 @@ class Player(Resource):
             "name": name[:60],
             "color": color[:32],
             "focus": focus if isinstance(focus, str) else None,
-            # By the server's clock, not the page's
+            # Use the server's clock, not the page's
             "seen": now,
         }
         self.presence.state[self.player] = self.state
@@ -157,8 +162,8 @@ app_root = {
     "presence": presence,
 }
 
-# Every change announced on it: the page binds the notes and the presence,
-# and fetches each again when a write to it, anyone's, is announced
+# Every change is announced on this stream. The page binds the notes and the
+# presence, and fetches each again when anyone's write to it is announced.
 changes = server.EventSource()
 
 app = server.consumers_app(app_root, changes=changes, vite=PAGES)

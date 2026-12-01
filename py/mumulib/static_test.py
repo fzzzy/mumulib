@@ -22,8 +22,6 @@ PAGE = f"<!doctype html><script type=module src={ASSET}></script>".encode()
 
 
 class StaticCase(unittest.TestCase):
-    """A Vite build directory with a page and an asset, and requests to it."""
-
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
@@ -38,7 +36,6 @@ class StaticCase(unittest.TestCase):
         }
 
     def app(self, development=False, vite=True, root=None):
-        """An app made with MUMULIB_DEVELOPMENT=1, or without it."""
         with mock.patch.dict(os.environ):
             os.environ.pop("MUMULIB_DEVELOPMENT", None)
             if development:
@@ -58,8 +55,6 @@ class StaticCase(unittest.TestCase):
         headers=None,
         body=None,
     ):
-        """The status, headers and body of one request, made of an app
-        mounted at root, if one is given, as Starlette's Mount makes it."""
         sent = []
 
         async def send(message):
@@ -69,7 +64,6 @@ class StaticCase(unittest.TestCase):
 
         async def receive():
             if not pieces:
-                # The body read, a server waits until the browser leaves
                 await asyncio.Event().wait()
             piece = pieces.pop(0)
             return {"type": "http.request", "body": piece, "more_body": bool(pieces)}
@@ -121,7 +115,6 @@ class TestProduction(StaticCase):
             status, _, body = self.call(self.app(), "/")
         self.assertEqual(status, 500)
         self.assertIn(b"notes/index.html is not built", body)
-        # Where it was looked for is logged, and not told to the client
         self.assertIn(str(self.vite), logs.output[0])
         self.assertNotIn(str(self.vite).encode(), body)
         status, _, body = self.call(self.app(vite=False), "/")
@@ -197,12 +190,9 @@ class TestDevelopment(StaticCase):
             "http://127.0.0.1:5757/mumulib-vite/notes/index.html"
         )
         self.assertEqual((status, body.strip()), (200, b"<p>dev</p>"))
-        # What Vite answers with is its own to cache, not a file's
         self.assertNotIn(b"etag", headers)
 
     def test_a_page_is_served_as_vite_made_it(self):
-        # Its URLs under the base, which this server passes on: one origin,
-        # whatever host the page was asked of
         vite_page = b'<script src="/mumulib-vite/a.js">'
         with mock.patch.object(static, "_fetch", return_value=vite_page):
             _, _, body = self.call(
@@ -242,8 +232,6 @@ class TestDevelopment(StaticCase):
 
 
 class EchoingVite(http.server.BaseHTTPRequestHandler):
-    """Vite's dev server, as far as these tests need it: what it was asked."""
-
     def do_GET(self):
         body = f"{self.command} {self.path} cookie={self.headers.get('cookie')}"
         self.send_response(200)
@@ -262,11 +250,8 @@ class EchoingVite(http.server.BaseHTTPRequestHandler):
 
 
 class TestDevelopmentPassesViteOn(StaticCase):
-    """In development, what is under /mumulib-vite/ is Vite's, passed on."""
-
     def setUp(self):
         super().setUp()
-        # The client is made on the loop it is first used on: each test's own
         static._client = None
         self.addCleanup(setattr, static, "_client", None)
         server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), EchoingVite)
@@ -284,7 +269,6 @@ class TestDevelopmentPassesViteOn(StaticCase):
         )
         self.assertEqual(status, 200)
         self.assertEqual(headers[b"content-type"], b"text/javascript")
-        # The path and query as they came; the browser's cookie kept from it
         self.assertEqual(body, f"GET {ASSET}?v=1 cookie=None".encode())
 
     def test_a_body_in_pieces_is_passed_on_whole(self):
@@ -308,9 +292,6 @@ class TestDevelopmentPassesViteOn(StaticCase):
         self.assertIn(b"did not answer", body)
 
     def websocket(self, app, path, says=("hello",), vite=None, root=""):
-        """What the app sends a websocket that says each of says, in turn,
-        to a Vite that answers each, until it is answered, closed or
-        refused. vite: what Vite does with a connection, else echo."""
         sent = []
         incoming: asyncio.Queue = asyncio.Queue()
         left = list(says)
@@ -324,8 +305,6 @@ class TestDevelopmentPassesViteOn(StaticCase):
                 kind = "bytes" if isinstance(said, bytes) else "text"
                 await incoming.put({"type": "websocket.receive", kind: said})
             elif says:
-                # All said and answered: gone. With nothing to say, it
-                # waits for Vite to close it
                 await incoming.put({"type": "websocket.disconnect", "code": 1000})
 
         async def send(message):
@@ -395,7 +374,6 @@ class TestDevelopmentPassesViteOn(StaticCase):
         self.assertEqual(sent[-1], {"type": "websocket.close", "code": 1000})
 
     def test_vite_gone_as_it_is_spoken_to(self):
-        # Vite hangs up at once; the browser says nothing, then too late
         async def hangs_up(connection):
             await connection.close()
 
@@ -438,8 +416,6 @@ class TestDevelopmentPassesViteOn(StaticCase):
 
 
 class EndlessVite(http.server.BaseHTTPRequestHandler):
-    """A response that never ends; and whether its reader has left."""
-
     protocol_version = "HTTP/1.1"
     left = threading.Event()
 
@@ -477,7 +453,6 @@ class TestBrowserGone(StaticCase):
                 if not asked.is_set():
                     asked.set()
                     return {"type": "http.request", "body": b"", "more_body": False}
-                # Some of it read, then the browser is gone
                 await asyncio.sleep(0.3)
                 return {"type": "http.disconnect"}
 
@@ -493,6 +468,5 @@ class TestBrowserGone(StaticCase):
                 await asyncio.wait_for(static.forward_http(scope, receive, send), 3)
 
         asyncio.run(go())
-        # Some was relayed, and then Vite was hung up on
         self.assertGreater(sum(1 for m in sent if m.get("body")), 0)
         self.assertTrue(EndlessVite.left.wait(3), "Vite was still being read")

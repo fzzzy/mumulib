@@ -1,10 +1,11 @@
-"""Resources: objects that say what is below them, and how they answer.
+"""Resources: objects that define their own children and how they respond.
 
-A subclass of Resource names its children as attributes, child_<name>, and
-answers a request that ends at it with render(request), which calls
-handle_<METHOD>(request): handle_GET renders its template as HTML, and its
-state as JSON, and every other method is refused unless the subclass says
-how to answer it. Its state is a dict given to the constructor.
+A Resource subclass declares its children as attributes named
+child_<name>. A request that ends at a resource is handled by
+render(request), which calls handle_<METHOD>(request). The default
+handle_GET renders the template as HTML and the state as JSON. Every other
+method is refused unless the subclass defines a handler for it. The state
+is a dict passed to the constructor.
 
     class Profile(Resource):
         template = "<h1>Ada</h1>"
@@ -16,10 +17,11 @@ how to answer it. Its state is a dict given to the constructor.
 
     app = consumers_app(Site())      # /, /profile.html, /profile/name.txt
 
-A resource is not a container: it is named as a file, /profile.html or
-/profile.json, and render can answer each type as it likes -- the request
-says which, in "content_type" and "extension". Its children are walked into like
-anything else, and each can be anything publishable, a Resource included.
+A resource isn't a container. It's addressed like a file, as
+/profile.html or /profile.json, and render can respond to each type however
+it likes. The request's "content_type" and "extension" say which type was
+asked for. Its children are reached like anything else, and each can be
+anything publishable, including another Resource.
 """
 
 import inspect
@@ -45,57 +47,63 @@ from mumulib.producers import (
 from mumulib.tags import Markup, Stan, attr_slots
 from mumulib.xml_producer import XmlOf
 
-# The public API: the class to subclass.
+# The public API: the class to subclass, and the form helper.
 __all__ = ["Resource", "Form"]
 
-# The methods a Resource has a handler for, and refuses unless one is given
+# The methods a Resource can handle. Each is refused unless the subclass
+# defines a handler for it.
 METHODS = ("GET", "HEAD", "POST", "PUT", "PATCH", "DELETE")
 
 
 class Form:
-    """What a form posted, by name: Resource.form(request) makes one."""
+    """The fields a form posted, by name. Make one with
+    Resource.form(request)."""
 
     def __init__(self, fields: dict[str, Any]) -> None:
         self.fields = fields
 
     def text(self, name: str) -> str:
-        """One field, stripped: "" if it was not sent, or not as text."""
+        """Return one field, stripped of whitespace, or "" if it wasn't sent
+        or isn't text."""
         value = self.fields.get(name, "")
         return value.strip() if isinstance(value, str) else ""
 
     def texts(self, name: str) -> list[str]:
-        """Every value sent by that name, as a <select multiple> or several
-        checkboxes send them: name[] or name, and none at all is []."""
+        """Return every value sent under a name, as a <select multiple> or a
+        group of checkboxes sends them, under name[] or name. Returns [] if
+        none were sent."""
         value = self.fields.get(f"{name}[]", self.fields.get(name, []))
         values = cast(list[Any], value) if isinstance(value, list) else [value]
         return [v for v in values if isinstance(v, str)]
 
 
 class Resource(Located):
-    """A published object with children of its own and a way to answer.
+    """A published object with its own children and request handlers.
 
-    Every subclass is registered as it is defined, with the consumer and
-    producer below: mumulib finds both by exact type, so Resource being
-    registered would not reach a subclass. Resource is registered too.
+    Every subclass is registered when it's defined, with the consumer and
+    producer below. mumulib looks both up by exact type, so registering
+    Resource alone wouldn't cover its subclasses. Resource itself is
+    registered too.
 
-    Its state is a dict, given to the constructor: Resource({"name": "Ada"}).
-    It is the resource's JSON, /<resource>.json, read-only -- written only
-    by its handlers -- and what a template's slots are filled from when
-    there is no slot_ for them. The
-    request a handler is given is another thing, and is called request here
-    to keep the two apart.
+    The state is a dict passed to the constructor, for example
+    Resource({"name": "Ada"}). It's served read-only as the resource's
+    JSON, at /<resource>.json, and only the handlers change it. It also
+    fills a template's slots when there's no slot_ method for them. The
+    request passed to a handler is a different thing, so it's always called
+    request here, to keep the two apart.
 
-    It is Located: url is where it is published, without an extension --
-    /people/ada -- learnt when a request first reaches it, and
-    None until then. Unlike the url slot, which is the request's own URL.
+    A resource is Located. url is where it's published, without an
+    extension, for example /people/ada. It's set when the first request
+    reaches the resource, and is None until then. This is different from
+    the url slot, which is the current request's URL.
 
-    And it is persistent. Its file, named by its URL in the app's data
-    directory, is its state as JSON: when a request first reaches it, a file
-    there is loaded as self.state, in place of the constructor's -- an
-    existing file wins -- and with none, the constructor's state is kept,
-    and answered from memory, until the first save makes one. A handler
-    that changes the state saves it, with await self.save(): nothing else
-    does, and a change not saved is gone when the process is.
+    A resource is also persistent. Its file, named after its URL in the
+    app's data folder, holds its state as JSON. When the first request
+    reaches it, an existing file is loaded into self.state, replacing the
+    constructor's state. If there's no file, the constructor's state is kept
+    in memory until the first save creates one. A handler that changes the
+    state must save it with await self.save(). Nothing else saves it, and
+    unsaved changes are lost when the process ends.
     """
 
     template: Any = ""
@@ -108,7 +116,8 @@ class Resource(Located):
         _register(cls)
 
     async def load(self) -> None:
-        """Its file, if it has one, as self.state; else the state it has."""
+        """Load self.state from the file, if there is one. Otherwise keep the
+        current state."""
         if self.file is None:
             return
         text = await read_file(self.file)
@@ -116,11 +125,11 @@ class Resource(Located):
             self.state = json.loads(text)
 
     async def save(self) -> None:
-        """Write self.state to its file, whole, as its .json answers.
+        """Write the whole of self.state to the file, as its .json serves it.
 
-        Atomic: the file is the state before or the state after, never part
-        of either. A resource no request has reached yet has no file, and
-        nowhere to be saved: saving one is an error.
+        The write is atomic: the file holds either the old state or the new
+        one, never a mix. A resource that no request has reached yet has no
+        file, so saving it is an error.
         """
         if self.file is None:
             raise RuntimeError(
@@ -128,22 +137,27 @@ class Resource(Located):
                 "has not reached it, or the app has no data directory"
             )
         plain(self.state, self.url or type(self).__name__)
-        # The state as it is now, made on the loop; written in a thread
+        # Serialize on the event loop, so the file matches the state as it is
+        # now, then write it in a thread
         text = json.dumps(self.state, default=custom_serializer)
         await write_file(self.file, text)
 
     async def get_child(self, segments: list[str], request: State, send: Send) -> Any:
-        """The child the next segment names, its child_ attribute, or None.
+        """Return the child_ attribute named by the next segment, or None.
 
-        The prefix keeps what can be reached to what was meant to be:
-        /__class__.html is child___class__, which is nothing.
+        The prefix limits what can be reached to what was meant to be
+        published. For example, /__class__.html looks up child___class__,
+        which doesn't exist.
         """
         return getattr(self, f"child_{segments[0]}", None)
 
     def cached_for(self, segments: list[str], state: State) -> bool:
-        """A GET of its .json, when that is its state -- Resource's own
-        handle_GET -- is its file's, and cached by it; what it computes, its
-        page and a subclass's own JSON, is not."""
+        """Return whether a response can be cached by the file.
+
+        A GET of the .json or .xml, when Resource's own handle_GET serves the
+        state, comes from the file and is cached by it. Anything computed, such as
+        the page or a subclass's own JSON, isn't.
+        """
         return (
             not segments
             and state.get("method") == "GET"
@@ -152,11 +166,12 @@ class Resource(Located):
         )
 
     async def render(self, request: State) -> Any:
-        """The answer to a request that ends here: its method's handler's.
+        """Respond to a request that ends here, using the method's handler.
 
-        What it returns is produced as though it had been published there,
-        of the URL's type: a string as it is, a dict as JSON at .json. A
-        handler may be async or not; what it returns is awaited if it can be.
+        The handler's return value is produced as if it had been published
+        at that URL, in the URL's type: a string as is, or a dict as JSON at
+        .json. A handler can be async or not; its result is awaited if it
+        can be.
         """
         method = str(request.get("method", "GET")).upper()
         handler = getattr(self, f"handle_{method}", None)
@@ -165,13 +180,17 @@ class Resource(Located):
         return await _settled(handler(request))
 
     async def handle_GET(self, request: State) -> Any:
-        """Its state, as JSON or XML; as HTML its template, a parsed one filled from
-        slot_ names and the state, or a string of it, the resource's own
-        markup. As anything else it is not found: a page is not text."""
+        """Return the state as JSON or XML, or the template as HTML.
+
+        A parsed template is filled from slot_ methods and the state. A
+        string template is the resource's own markup, used as is. Any other
+        type returns Not Found, because a page isn't text.
+        """
         extension = request.get("extension", "html")
         if extension in ("json", "xml"):
             plain(self.state, self.url or type(self).__name__)
-            # As XML, named by what it is: <Character type="object">
+            # As XML, the root is named after the class:
+            # <Character type="object">
             if extension == "xml":
                 return XmlOf(self.state, type(self).__name__)
             return self.state
@@ -184,16 +203,18 @@ class Resource(Located):
         return self.template
 
     async def fill(self, template: Stan, request: State) -> Stan:
-        """A copy of template, each slot in it filled from this resource's
-        slot_<name> -- a method called with the request, async or not, or a
-        plain value -- or, with no slot_, from the state's entry by that
-        name. A slot with neither keeps what the template has there; one
-        given None is emptied. A slot inside a pattern is the pattern's,
-        filled when it is copied, not here.
+        """Return a copy of template with its slots filled.
 
-        A slot takes what it is given as fill_slots does: text escaped as
-        it is written out, a tree or a list of them as markup, and anything
-        else as the HTML a producer makes of it.
+        Each slot is filled from this resource's slot_<name>, which is
+        either a method called with the request, async or not, or a plain
+        value. Without a slot_, the slot is filled from the state entry of
+        the same name. A slot with neither keeps the template's content, and
+        a slot given None is emptied. Slots inside a pattern belong to the
+        pattern, and are filled when the pattern is copied, not here.
+
+        Slot values are handled as in fill_slots: text is escaped when it's
+        written out, a tree or list of trees is markup, and anything else
+        becomes the HTML that its producer makes.
         """
         page = template.copy()
         for name in slot_names(page):
@@ -212,21 +233,23 @@ class Resource(Located):
         return page
 
     def slot_url(self, request: State) -> str:
-        """The url slot: this request's own URL. A form with
-        attr="action=url" posts back to the page it is on, its resource's
-        handle_POST; a subclass's slot_url, or nothing using url, and this
-        is not used."""
+        """Fill the url slot with the current request's URL.
+
+        A form with attr="action=url" posts back to its own page, which
+        calls the resource's handle_POST. This isn't used if a subclass
+        defines its own slot_url, or if nothing uses the url slot.
+        """
         return str(request.get("url", ""))
 
     def form(self, request: State) -> Form:
-        """What the request's form posted -- or its JSON body sent, if an
-        object -- by name; empty if neither."""
+        """Return the fields the request's form posted, or its JSON body if
+        that's an object, by name. Empty if neither."""
         body = request.get("parsed_body")
         return Form(cast(dict[str, Any], body) if isinstance(body, dict) else {})
 
     def pattern(self, name: str, /, **slots: Any) -> Stan:
-        """A copy of the template's pattern name, data-pat, with slots
-        filled: one item for a list, say."""
+        """Return a copy of the template's pattern with the given data-pat
+        name, with its slots filled, for example one item of a list."""
         if not isinstance(self.template, Stan):
             raise TypeError("only a parsed template has patterns")
         copy = self.template.clone_pat(name, **slots)
@@ -247,8 +270,9 @@ class Resource(Located):
         self.refuse()
 
     def allowed(self) -> list[str]:
-        """The methods this resource answers: GET and HEAD, and those it
-        handles. A HEAD is answered as a GET, so there is no handle_HEAD."""
+        """Return the methods this resource handles: GET, HEAD, and any it
+        has handlers for. HEAD is handled as GET, so there's no
+        handle_HEAD."""
         return [
             method
             for method in METHODS
@@ -258,9 +282,11 @@ class Resource(Located):
         ]
 
     def see_other(self, url: str) -> NoReturn:
-        """303 See Other, to url: what a form post that has done what it was
-        asked answers with, so the browser goes on to get url rather than
-        staying at the post, which a reload would make again."""
+        """Redirect with 303 See Other to url.
+
+        Use it after a successful form post, so the browser loads url
+        instead of staying on the post, which reloading would submit again.
+        """
         raise SpecialResponse(
             {
                 "type": "http.response.start",
@@ -271,7 +297,7 @@ class Resource(Located):
         )
 
     def refuse(self) -> NoReturn:
-        """405 Method Not Allowed, saying which methods are."""
+        """Respond 405 Method Not Allowed, listing the allowed methods."""
         raise SpecialResponse(
             {
                 "type": "http.response.start",
@@ -299,21 +325,21 @@ async def produce_resource(thing: Resource, request: State) -> AsyncIterator[Chu
         yield chunk
 
 
-# Stands for "this resource has no slot_ by that name"
+# Means "this resource has no slot_ with that name"
 _MISSING = object()
 
 
 async def _settled(value: Any) -> Any:
-    """value, awaited if it is awaitable: what a handler or slot_ that may
-    be async or not came to."""
+    """Return value, awaited if it's awaitable, since a handler or slot_
+    can be async or not."""
     if inspect.isawaitable(value):
         return await value
     return value
 
 
 def _check_html(name: str, value: Any) -> None:
-    """Refuses, while a response can still say so, a slot's value that
-    would have no HTML once the page is being written out."""
+    """Reject a slot value that has no HTML form, while the response can
+    still report the error, before the page starts being written out."""
     values: list[Any] = cast(list[Any], value) if isinstance(value, list) else [value]
     for each in values:
         if each is None or isinstance(each, (str, int, float, Stan)):
@@ -323,8 +349,9 @@ def _check_html(name: str, value: Any) -> None:
 
 
 def slot_names(node: Stan) -> list[str]:
-    """The slots in a tree, content and attribute alike, in document order
-    and each once -- but not those inside a pattern, which are its own."""
+    """Return the slots in a tree, both content and attribute slots, in
+    document order and without duplicates. Slots inside a pattern are left
+    out, because they belong to the pattern."""
     return list(dict.fromkeys(_slot_names(node)))
 
 

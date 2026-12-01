@@ -17,8 +17,6 @@ class TestNotes(unittest.TestCase):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         base = Path(directory.name).resolve()
-        # A build of the page, as make pages makes one, and notes of the
-        # test's own, kept in its own data directory
         self.vite = base / "build"
         (self.vite / "notes").mkdir(parents=True)
         (self.vite / "notes" / "index.html").write_text("<h1>Notes</h1>")
@@ -60,7 +58,6 @@ class TestNotes(unittest.TestCase):
     def test_the_notes_are_added_moved_edited_and_removed_as_the_page_does(self):
         two = {"text": "Two", "order": "b"}
         self.assertEqual(self.request("PUT", "/notes/two.json", two)[0], 201)
-        # Moved: its order alone written, and no other note touched
         self.assertEqual(self.request("PUT", "/notes/two/order.json", "0V")[0], 204)
         self.assertEqual(self.request("PUT", "/notes/two/text.json", "2")[0], 204)
         self.assertEqual(self.request("DELETE", "/notes/one.json")[0], 204)
@@ -81,7 +78,6 @@ class TestNotes(unittest.TestCase):
         with mock.patch("time.time", return_value=100.0):
             status, here = self.put("p7", otter)
         self.assertEqual(status, 200)
-        # Seen by the server's clock, whatever the page says; its key not shown
         seen = {"name": "Otter", "color": "teal", "focus": "one", "seen": 100_000}
         self.assertEqual(here, seen)
         self.assertEqual(self.everyone(), {"p7": seen})
@@ -102,8 +98,6 @@ class TestNotes(unittest.TestCase):
     def test_a_quiet_player_is_forgotten_and_its_key_with_it(self):
         with mock.patch("time.time", return_value=100.0):
             self.put("p7", {"name": "Otter", "color": "teal"}, key="old")
-        # A minute on, the otter has gone quiet: forgotten as anyone puts,
-        # and its id free for a key of another
         with mock.patch("time.time", return_value=160.0):
             self.put("q2", {"name": "Heron", "color": "coral"})
             self.assertEqual(list(self.everyone()), ["q2"])

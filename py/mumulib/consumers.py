@@ -56,9 +56,9 @@ from mumulib.producers import (
     produce_path,
 )
 
-# The public API: Walking into an object, teaching it a new type of object to
-# walk into, and guarding one: read-only, or with no index. The built-in
-# consumers and their limits are the module's own.
+# The public API: walking into an object, registering how to walk into a
+# new type, and guarding an object as read-only or without an index. The
+# built-in consumers and their limits are private to this module.
 __all__ = [
     "consume",
     "add_consumer",
@@ -104,10 +104,9 @@ def sanitize_dict_key(key: str) -> str:
 def validate_list_index(index_str: str) -> int:
     """Validate and convert a string to a safe list index.
 
-    Each element has one URL, so an index has one spelling: 0, or ASCII
-    digits with no leading zero. -1, 01, +1, " 1", 1_0 and other digits
-    than ASCII's are all what int() takes for some element, and none of
-    them is an index here.
+    Each element has exactly one URL, so an index has only one spelling: 0,
+    or ASCII digits without a leading zero. int() accepts -1, 01, +1, " 1",
+    1_0, and non-ASCII digits, but none of them is a valid index here.
 
     Args:
         index_str (str): The string representation of an index.
@@ -129,11 +128,11 @@ def validate_list_index(index_str: str) -> int:
     return index
 
 
-# Which types are containers -- True, False, or a question to ask of the
-# thing, for a type only some of whose things are
+# Which types are containers: True, False, or a function to call on the
+# thing, for types where only some instances are containers
 _containers: dict[type[Any], bool | Callable[[Any], bool]] = {}
 
-# Which types answer every method at their own URL, as a Resource does
+# Types that handle every method at their own URL, as a Resource does
 _own_methods: set[type[Any]] = set()
 
 
@@ -149,14 +148,16 @@ def add_consumer(
         adapter_for_type (type): The type of data structure this consumer can handle.
         conv (coroutine): An async function with signature
             (parent, segments, state, send) that returns the resolved object or None.
-        container: Whether things of this type are containers -- with entries
-            a URL walks into, reached as a whole at their slash as HTML and at
-            their name as data, and hidden whole by RefuseIndex. True, False,
-            or a function asked of each thing: a Path is one if a directory.
-        own_methods: Whether things of this type answer every method at their
-            own URL themselves, as a Resource does. A container they are in
-            hands them the request rather than writing or refusing it: a PUT
-            to one is its own to answer, not a replacement.
+        container: Whether things of this type are containers: they have
+            entries that URLs lead into, they're served whole at their slash
+            as HTML and at their name as data, and RefuseIndex hides them
+            whole. True, False, or a function called on each thing; for
+            example, a Path is a container if it's a directory.
+        own_methods: Whether things of this type handle every method at
+            their own URL themselves, as a Resource does. The container
+            they're in passes them the request instead of writing or
+            refusing it, so a PUT to one is theirs to handle, not a
+            replacement.
     """
     _consumer_adapters[adapter_for_type] = conv
     _containers[adapter_for_type] = container
@@ -167,17 +168,18 @@ def add_consumer(
 
 
 def answers_own_methods(thing: object) -> bool:
-    """Whether a thing answers every method at its URL itself, as its type
-    was registered with add_consumer."""
+    """Return whether a thing handles every method at its own URL, as set
+    when its type was registered with add_consumer."""
     return type(thing) in _own_methods
 
 
 def _own_handler(parent: Any, segment: str) -> Any | None:
-    """The entry at segment if it answers its own methods, and else None.
+    """Return the entry at segment if it handles its own methods, or else
+    None.
 
-    What a container does at the last segment -- a write, a delete, a
-    refusal -- is for its plain entries; an entry that answers for itself is
-    handed the request instead, whatever the method.
+    What a container does at the last segment, whether writing, deleting,
+    or refusing, applies to its plain entries. An entry that handles its own
+    methods is passed the request instead, whatever the method.
     """
     try:
         if isinstance(parent, (list, tuple)):
@@ -192,41 +194,42 @@ def _own_handler(parent: Any, segment: str) -> Any | None:
 
 
 class Located:
-    """A published object that knows its own URL: a Resource, and anything
-    else whose state is kept in a file named after where it is.
+    """A published object that knows its own URL, such as a Resource, or
+    anything else whose state is kept in a file named after its URL.
 
-    It learns the URL from the path walked to reach it, the first time a
-    request reaches it, and keeps it: /people/ada for /people/ada.html and
-    .json alike, and what is below it, and /people/ for one reached as an
-    index, at its slash. Until then url is
-    None. One object has one URL: reaching it by another is Aliased, a 500.
+    It learns its URL from the path of the first request that reaches it,
+    and keeps it. For example, /people/ada.html, /people/ada.json, and
+    anything below them all give /people/ada, and an object reached as an
+    index, at its slash, gets /people/. Until then, url is None. An object
+    has exactly one URL: reaching it by a second URL raises Aliased, a 500.
 
-    Its file is named by its URL, in the app's data directory:
-    var/data/people/ada.json, and an index's index.json in its
-    container's, var/data/people/index.json. Then load is awaited, once,
-    before the request goes on: what the object does with a file it may
-    have, which here is nothing.
+    Its file is named after its URL in the app's data folder, for example
+    var/data/people/ada.json. An index uses index.json in its container's
+    folder, for example var/data/people/index.json. Then load is awaited
+    once, before the request continues, so the object can read its file.
+    Here, load does nothing.
     """
 
     url: str | None = None
     file: Path | None = None
-    # Whether what is read at and below it is its file's, and so is cached
-    # by it: an ETag from the file, as a Persist's is, and not a Resource's,
-    # which computes its answers
+    # Whether reads at and below this object come from its file, and so are
+    # cached with an ETag from the file. True for a Persist, but not for a
+    # Resource, which computes its responses.
     cached = False
 
     def cached_for(self, segments: list[str], state: State) -> bool:
-        """Whether this request, reaching it with segments remaining, reads
-        what its file holds, and is cached by the file: cached, by default."""
+        """Return whether this request, with segments remaining, reads from
+        the file and so is cached by it. Defaults to cached."""
         return self.cached
 
     async def load(self) -> None:
-        """Called once, when a request first reaches it: url and file are set."""
+        """Called once, when a request first reaches the object, after url
+        and file are set."""
 
 
 class Aliased(Exception):
-    """One Located object reached by a second URL. Its file, and what a write
-    to it announces, are named by its URL, so it has only one."""
+    """A Located object reached by a second URL. Its file and its change
+    announcements are named after its URL, so it can have only one."""
 
     def __init__(self, thing: Located, url: str) -> None:
         super().__init__(
@@ -236,16 +239,17 @@ class Aliased(Exception):
 
 
 def url_of(walked: list[str]) -> str:
-    """The URL of what the segments walked reach, without an extension: an
-    index -- the last segment index -- is its container's slash."""
+    """Return the URL that the walked segments reach, without an extension.
+    An index, where the last segment is index, is its container's slash."""
     if walked and walked[-1] == "index":
         return "/" + "".join(f"{segment}/" for segment in walked[:-1])
     return "/" + "/".join(walked)
 
 
 def file_for(data: Path, url: str) -> Path:
-    """Where in data the Located object at url keeps its file: its URL with
-    .json, an index -- a slash -- being index.json. Never outside data."""
+    """Return the path of the file for the Located object at url, inside
+    data: its URL plus .json, or index.json for a URL ending in a slash. The
+    path is never outside data."""
     name = f"{url}index" if url.endswith("/") else url
     file = data / f"{name.lstrip('/')}.json"
     if not file.resolve().is_relative_to(data.resolve()):
@@ -254,9 +258,12 @@ def file_for(data: Path, url: str) -> Path:
 
 
 def write_atomically(file: Path, text: str) -> None:
-    """Write text to file whole or not at all: to a temporary file beside it,
-    flushed to the disk, then renamed over it. A reader -- or the next start,
-    after a crash -- sees the old file or the new one, never part of one."""
+    """Write text to file completely or not at all.
+
+    The text goes to a temporary file next to it, which is flushed to disk
+    and then renamed over the original. A reader, or the next start after a
+    crash, sees either the old file or the new one, never part of one.
+    """
     file.parent.mkdir(parents=True, exist_ok=True)
     fd, temporary = tempfile.mkstemp(dir=file.parent, prefix=f".{file.name}.")
     try:
@@ -270,20 +277,21 @@ def write_atomically(file: Path, text: str) -> None:
         raise
 
 
-# A lock for each file being written, while anything holds or awaits it
+# A lock for each file being written, kept while anything holds or awaits it
 _writing: weakref.WeakValueDictionary[Path, asyncio.Lock] = (
     weakref.WeakValueDictionary()
 )
 
 
 async def write_file(file: Path, text: str) -> None:
-    """write_atomically, in a thread: the event loop goes on answering while
-    the disk is written to and flushed.
+    """Run write_atomically in a thread, so the event loop keeps responding
+    while the disk is written and flushed.
 
-    One file's writes are made in turn, in the order they were asked for --
-    an asyncio.Lock is first come, first served -- so a slow write cannot
-    finish after a later one and leave the older text in the file. Make text
-    before awaiting this, on the loop, so it is the state as it was then.
+    Writes to one file happen one at a time, in the order they were
+    requested, because an asyncio.Lock is first come, first served. So a
+    slow write can't finish after a later one and leave older text in the
+    file. Make text on the event loop before awaiting this, so it captures
+    the state at that moment.
     """
     lock = _writing.get(file)
     if lock is None:
@@ -300,12 +308,13 @@ def _read(file: Path) -> str | None:
 
 
 async def read_file(file: Path) -> str | None:
-    """A file's text, read in a thread; None if there is no such file."""
+    """Read a file's text in a thread, or return None if there's no such
+    file."""
     return await asyncio.to_thread(_read, file)
 
 
 async def _locate(thing: Located, segments: list[str], state: State) -> None:
-    # What has been walked is the request's segments, less those remaining
+    # The walked segments are the request's segments minus those remaining
     walked = state.get("segments")
     if walked is None:
         return
@@ -318,8 +327,8 @@ async def _locate(thing: Located, segments: list[str], state: State) -> None:
         await thing.load()
     elif thing.url != url:
         raise Aliased(thing, url)
-    # The deepest walked to or through so far: what a write here changes,
-    # and whose file -- if it is cached -- says whether a read is fresh
+    # The deepest Located object reached so far. A write here changes it,
+    # and if it's cached, its file decides whether a read is fresh.
     state["container"] = url
     state["etag_file"] = thing.file if thing.cached_for(segments, state) else None
 
@@ -327,7 +336,7 @@ async def _locate(thing: Located, segments: list[str], state: State) -> None:
 def answer(
     status: int, headers: list[tuple[bytes, bytes]] | None = None, body: bytes = b""
 ) -> SpecialResponse:
-    """A response with no representation of its own: a write's outcome."""
+    """Return a response without a body, such as the result of a write."""
     return SpecialResponse(
         {"type": "http.response.start", "status": status, "headers": headers or []},
         body,
@@ -335,7 +344,7 @@ def answer(
 
 
 def refuse(allow: str) -> SpecialResponse:
-    """405, naming the methods that are allowed here."""
+    """Return 405, listing the methods that are allowed here."""
     return answer(
         405,
         [(b"content-type", b"text/plain"), (b"allow", allow.encode())],
@@ -401,7 +410,7 @@ async def consume_tuple(
         return refuse("GET, HEAD")
     child: Any
     try:
-        # index, last in the path, is the collection itself
+        # index, as the last segment, is the collection itself
         if len(segments) == 1 and segments[0] == "index":
             child = parent
         else:
@@ -426,9 +435,10 @@ async def consume_list(
         (201 Created if it had been deleted), or
         append a new element if 'last' is used, 201 Created with its URL in
         Location. If the index doesn't exist and isn't 'last', return 403.
-      - DELETE: Leave None in the element's place, 204 No Content, so that
-        it is not found and no other element's URL changes; or 404 if there
-        was nothing there. A PUT to its index, 201, brings it back.
+      - DELETE: Leave None in the element's place and return 204 No
+        Content, so it isn't found and no other element's URL changes, or
+        return 404 if there was nothing there. A PUT to its index brings it
+        back, with 201.
 
     Args:
         parent (list): The current list.
@@ -454,8 +464,8 @@ async def consume_list(
         if method == "PUT" and index_str == "last":
             # Append new element
             parent.append(state.get("parsed_body", None))
-            # The new element's own URL: /todos/last.json appends, and
-            # the element is /todos/3.json
+            # The new element's own URL: /todos/last.json appends, and the
+            # new element is at /todos/3.json
             base = state.get("url", "").rpartition("/")[0]
             extension = state.get("extension")
             suffix = f".{extension}" if extension else ""
@@ -474,9 +484,9 @@ async def consume_list(
                     [(b"content-type", b"text/plain")],
                     b"Not allowed to put to nonexistant list element.  Use last.",
                 )
-            # Nothing moves: a deleted element leaves None in its place, not
-            # found, and every other element keeps its URL. A PUT there
-            # brings it back.
+            # Nothing moves: a deleted element leaves None in its place, which
+            # returns Not Found, and every other element keeps its URL. A PUT
+            # there brings it back.
             found = parent[segnum] is not None
             if method == "DELETE":
                 if not found:
@@ -518,8 +528,8 @@ async def _consume_immutabledict(
         return refuse("GET, HEAD, POST")
     child: Any
     try:
-        # index, last in the path, is the dict's "index" entry if it has
-        # one, and else the dict itself; anywhere else it is a key like any
+        # index, as the last segment, is the dict's "index" entry if it has
+        # one, or else the dict itself. Anywhere else, it's an ordinary key.
         if len(segments) == 1 and segments[0] == "index" and "index" not in parent:
             child = parent
         else:
@@ -568,7 +578,7 @@ async def consume_dict(
             return await consume(own, [], state, send)
 
         if method == "PUT":
-            # Created if it was not found before: absent, or None
+            # Created if it wasn't there before: missing, or None
             created = parent.get(key) is None
             parent[key] = state.get("parsed_body", None)
             return answer(201 if created else 204)
@@ -587,26 +597,27 @@ add_consumer(dict, consume_dict, container=True)
 
 
 class GetOnly:
-    """An object published to be read, and nothing else.
+    """An object published read-only.
 
-    consumers_app publishes for reading and writing alike, on purpose: PUT
-    writes an entry of a dict or a list, and DELETE removes one. Wrapped in
-    GetOnly, an object hands GET on to what it wraps and answers anything else
-    with 405 Method Not Allowed, at any depth below it:
+    consumers_app publishes for both reading and writing, on purpose: PUT
+    writes an entry of a dict or list, and DELETE removes one. An object
+    wrapped in GetOnly passes GET on to what it wraps, and answers any other
+    method with 405 Method Not Allowed, at any depth below it:
 
         consumers_app(GetOnly(root))              # the whole site, read-only
         consumers_app({"notes": notes, "about": GetOnly(about)})
 
-    It guards what is reached through it, not its own place in a parent: PUT
-    /about.json above is the unguarded dict's to answer, and would replace
-    the entry. Guard the parent, or the root, to keep that too.
+    It guards what's reached through it, not its own place in its parent.
+    In the example above, the unguarded dict handles PUT /about.json, which
+    would replace the entry. To prevent that too, guard the parent or the
+    root.
     """
 
     def __init__(self, wrapped: Any) -> None:
         self.wrapped = wrapped
 
 
-# What GetOnly answers anything but GET with
+# GetOnly's response to any method other than GET
 _ONLY_GET = SpecialResponse(
     {
         "type": "http.response.start",
@@ -629,7 +640,8 @@ async def _consume_get_only(
 
 
 async def _produce_get_only(thing: GetOnly, state: State) -> AsyncIterator[Chunk]:
-    # GetOnly asked for itself, as /about.json above: what it wraps
+    # A request for GetOnly itself, such as /about.json above, gets what it
+    # wraps
     async for chunk in produce(thing.wrapped, state):
         yield chunk
 
@@ -641,18 +653,20 @@ add_producer(GetOnly, _produce_get_only)
 async def _consume_directory(
     parent: Path, segments: list[str], state: State, send: Send
 ) -> Any:
-    """Walk into a directory: each segment names what is in it.
+    """Walk into a directory, where each segment names an entry.
 
-    The server takes the extension off the last segment, as the type; it goes
-    back on here, as part of the file's name, so /static/app.min.js is
-    static/app.min.js. The directory's slash is its index.html, if it has
-    one, and else itself -- which, as HTML, is a listing of what is in it; as
-    JSON, at /static.json, it is the listing as data, and a subdirectory is
-    /static/sub.json. RefuseIndex is how to have no listing.
+    The server removes the extension from the last segment to get the type,
+    and it's added back here as part of the file name, so /static/app.min.js
+    is static/app.min.js. The directory's slash serves its index.html if it
+    has one, or else the directory itself, which as HTML is a listing of its
+    contents. As JSON, at /static.json, the listing is data, and a
+    subdirectory is at /static/sub.json. Use RefuseIndex to turn off
+    listings.
 
-    What is served stays inside the directory: .. and hidden names, like .git
-    or .env, are not found, and neither is a symlink that leads outside. And a
-    directory is read, never written: anything but GET is refused.
+    Only files inside the directory are served: .., hidden names such as
+    .git or .env, and symlinks that lead outside all return Not Found. A
+    directory is only read, never written, so any method other than GET is
+    refused.
     """
     if not parent.is_dir():
         return None
@@ -665,10 +679,10 @@ async def _consume_directory(
         return None
     child = parent / name
     if not child.exists() and len(segments) == 1:
-        # Its slash: its index.html, or else itself
+        # The directory's slash: its index.html, or else the directory
         if segments[0] == "index":
             return parent
-        # A subdirectory, as data: /static/sub.json
+        # A subdirectory as data: /static/sub.json
         if state.get("extension") != "html" and (parent / segments[0]).is_dir():
             child = parent / segments[0]
     if not child.exists() or not child.resolve().is_relative_to(parent.resolve()):
@@ -676,20 +690,21 @@ async def _consume_directory(
     return await consume(child, segments[1:], state, send)
 
 
-# As for the producer: the platform's own Path class, by exact type
+# As with the producer, register the platform's own Path class, by exact
+# type
 add_consumer(type(Path()), _consume_directory, container=Path.is_dir)
 
 
 class RefuseIndex:
-    """An object whose index is not found.
+    """An object whose index returns Not Found.
 
-    A container is served whole by default: at its slash, its "index" entry
-    or itself, and by the name for data, itself -- a dict as JSON, a
+    By default, a container is served whole: at its slash, as its "index"
+    entry or itself, and at its name as data, such as a dict as JSON or a
     directory's listing. Wrapped in RefuseIndex, neither is found at any
-    depth below it, nor the object itself, and no container is written whole
-    there either -- replaced, removed, or put where there was none. Only what
-    is not a container comes out, which for a directory is its files; its
-    entries can still be written.
+    depth below it, nor is the object itself, and no whole container can be
+    written there either: replaced, removed, or created. Only things that
+    aren't containers are served, which for a directory means its files.
+    Its entries can still be written.
 
         consumers_app({"static": RefuseIndex(Path("static"))})
     """
@@ -705,10 +720,10 @@ async def _consume_refuse_index(
         return None
     method = state.get("method", "GET").upper()
     if method != "GET":
-        # A write happens during the walk, in the parent's consumer, so what
-        # it lands on is found first by walking to it as a read. Nothing below
-        # handles a container whole: not replacing or removing one, and not
-        # putting one where there was none.
+        # A write happens during the walk, in the parent's consumer, so first
+        # find its target by walking to it as a read. Nothing below can
+        # handle a whole container: not replacing or removing one, and not
+        # creating one where there was none.
         target = await consume(
             parent.wrapped, segments, {**state, "method": "GET"}, send
         )
@@ -716,15 +731,16 @@ async def _consume_refuse_index(
         if is_container(target) or putting_one:
             return None
     found = await consume(parent.wrapped, segments, state, send)
-    # A container below it, whole -- a directory's listing, a dict's JSON --
-    # is its index too, by the name for data
+    # A whole container below it, such as a directory's listing or a dict's
+    # JSON, counts as an index too, at its name as data
     return None if is_container(found) else found
 
 
 async def _produce_refuse_index(
     thing: RefuseIndex, state: State
 ) -> AsyncIterator[Chunk]:
-    # Asked for itself: refused if a container, and else what it wraps
+    # A request for the wrapper itself: refused if it wraps a container,
+    # or else served as what it wraps
     if is_container(thing.wrapped):
         raise NotFoundResponse()
     async for chunk in produce(thing.wrapped, state):
@@ -732,11 +748,13 @@ async def _produce_refuse_index(
 
 
 def is_container(thing: object) -> bool:
-    """Whether a thing has entries a URL walks into, and so an index.
+    """Return whether a thing has entries that URLs lead into, and so has an
+    index.
 
-    As its type was registered with add_consumer. A container has one URL
-    per type: its slash, /todos/, as HTML, and its name, /todos.json, as
-    anything else -- never /todos.html, and never index.<ext> spelled out.
+    This follows how its type was registered with add_consumer. A container
+    has one URL per type: its slash, /todos/, as HTML, and its name, such as
+    /todos.json, for anything else. Never /todos.html, and never index.<ext>
+    spelled out.
     """
     answer = _containers.get(type(thing), False)
     return answer(thing) if callable(answer) else answer
@@ -751,13 +769,15 @@ add_producer(RefuseIndex, _produce_refuse_index)
 
 
 def _entry_url(base: str, name: str, value: Any) -> str | None:
-    """Where a container's entry is, for its listing -- or None, if nowhere.
+    """Return the URL of a container's entry, for its listing, or None if it
+    can't be reached.
 
     A container is at its slash. A file is at its own extension, the only
-    type it is served as, and one with none is nowhere; text, a string or a
-    number, is linked as .txt, where it is; what has neither HTML nor text
-    but JSON -- True, False, a Persist -- as .json; anything else as HTML.
-    What would not be found is not listed, and None is not found.
+    type it's served as, so a file without an extension can't be reached.
+    Text, a string or a number, is linked as .txt. Things with only a JSON
+    form, such as True, False, or a Persist, are linked as .json. Anything
+    else is linked as HTML. Entries that would return Not Found aren't
+    listed, and neither is None.
     """
     if not name or "/" in name or name == "index":
         return None
@@ -781,8 +801,8 @@ def _entry_url(base: str, name: str, value: Any) -> str | None:
 
 
 def _walked(thing: Any, segments: list[str], state: State) -> None:
-    # Each object a request walks to or through, with its URL: what a
-    # listing's parent is
+    # Each object the request reached or passed through, with its URL. A
+    # listing's parent comes from these.
     walked = state.get("segments")
     if walked is not None:
         url = url_of(walked[: len(walked) - len(segments)]).rstrip("/") or "/"
@@ -790,11 +810,14 @@ def _walked(thing: Any, segments: list[str], state: State) -> None:
 
 
 def parent_link(state: State) -> str | None:
-    """Where a listing's parent is shown, for its Parent Directory link:
-    the last object walked through above the listed one -- a container at
-    its slash, and so a resource with a child_index, its page there;
-    anything else with HTML at its .html, as a resource's page is -- or
-    None, at the root, or when the parent has no page to show."""
+    """Return the URL for a listing's Parent Directory link.
+
+    The parent is the last object passed through above the listed one. A
+    container is at its slash, which includes a resource with a
+    child_index, whose page is there. Anything else with HTML is at its
+    .html, like a resource's page. Returns None at the root, or when the
+    parent has no page to show.
+    """
     listed = container_url(state.get("url", "/")).rstrip("/") or "/"
     if listed == "/":
         return None
@@ -810,7 +833,7 @@ def parent_link(state: State) -> str | None:
 
 
 async def _produce_path_html(thing: Path, state: State) -> AsyncIterator[Chunk]:
-    """A file, or a directory as a list of links to what is in it."""
+    """Produce a file, or a directory as a list of links to its contents."""
     if not thing.is_dir():
         async for chunk in produce_path(thing, state):
             yield chunk
@@ -827,8 +850,8 @@ add_producer(type(Path()), _produce_path_html, "text/html")
 
 
 async def _produce_container_html(thing: Any, state: State) -> AsyncIterator[Chunk]:
-    """A container at its slash, with no "index" entry: a list of links to
-    what is in it, as a directory's is."""
+    """Produce a container without an "index" entry, at its slash, as a list
+    of links to its contents, like a directory's."""
     entries = cast(
         Iterable[tuple[Any, Any]],
         thing.items()
@@ -849,8 +872,8 @@ for _container_type in (dict, MappingProxyType, list, tuple):
 
 
 def _entries(value: Any) -> Iterable[tuple[str, Any]] | None:
-    """A plain container's entries, keyed as their URLs name them, or None
-    for anything else."""
+    """Return a plain container's entries, keyed as their URLs name them,
+    or None for anything else."""
     if isinstance(value, (dict, MappingProxyType)):
         return ((str(k), v) for k, v in cast(dict[Any, Any], value).items())
     if isinstance(value, (list, tuple)):
@@ -860,10 +883,13 @@ def _entries(value: Any) -> Iterable[tuple[str, Any]] | None:
 
 
 def plain(value: Any, where: str) -> None:
-    """Refuse a resource's state, or a persist's document, that holds a
-    resource or a persist: it is plain JSON, and a container in a container
-    is not, yet (design/state-sync.md, decision 14). A TypeError names the
-    place, as where/key/key."""
+    """Refuse a resource's state, or a persist's document, that contains a
+    resource or persist.
+
+    State must be plain JSON, and a container inside a container isn't
+    supported yet (see design/state-sync.md, decision 14). The TypeError
+    names the location, as where/key/key.
+    """
     if isinstance(value, Located):
         raise TypeError(
             f"{where} is a {type(value).__name__}: a resource's state, or a "
@@ -875,8 +901,9 @@ def plain(value: Any, where: str) -> None:
 
 
 def linked(value: Any, base: str, extension: str = "json") -> Any:
-    """value with each resource or persist in it the URL of its own, as
-    extension -- a plain string -- by where it is below base."""
+    """Return value with each resource or persist in it replaced by its own
+    URL, with the given extension, as a plain string based on its place
+    below base."""
     entries = _entries(value)
     if entries is None:
         return value
@@ -892,9 +919,9 @@ def linked(value: Any, base: str, extension: str = "json") -> Any:
 
 
 async def _produce_container_json(thing: Any, state: State) -> AsyncIterator[Chunk]:
-    """A plain container as JSON: its entries, and each resource or persist
-    in it as its URL -- /people.json is
-    {"ada": "/people/ada.json", ...} -- for a client to bind."""
+    """Produce a plain container as JSON, with each resource or persist in
+    it replaced by its URL, for a client to bind. For example, /people.json
+    is {"ada": "/people/ada.json", ...}."""
     base = container_url(state.get("url", "/"))
     yield json.dumps(linked(thing, base), default=custom_serializer)
 

@@ -1,28 +1,29 @@
-"""Persist: a JSON document published at a URL, and kept in a file there.
+"""Persist: a JSON document that is published at a URL and saved to a file.
 
     people = Persist({"ada": {"name": "Ada"}, "grace": {"name": "Grace"}})
     app = consumers_app({"people": people})
 
-    GET    /people.json             the file, as it is on disk
-    GET    /people/ada/name.txt     Ada, from the document in memory
-    PUT    /people/ada/name.json    "Augusta": set there, and the file written
-    DELETE /people/grace.json       removed, and the file written
-    PUT    /people.json             the whole document replaced
+    GET    /people.json             Returns the file as it is on disk.
+    GET    /people/ada/name.txt     Returns "Ada" from the document in memory.
+    PUT    /people/ada/name.json    Sets the name to "Augusta", then saves.
+    DELETE /people/grace.json       Removes Grace, then saves.
+    PUT    /people.json             Replaces the whole document.
 
-A persist is Located: the first request to reach it gives it its URL, and
-its file, named by it in the app's data directory -- var/data/people.json.
-The file is loaded as the document, if there is one: an existing file wins
-over what the persist was made with. With none, what it was made with is
-written there at once, so that the file is what GET serves from then on.
+A persist is Located. The first request that reaches it sets its URL, and
+its file is named after that URL in the app's data folder, for example
+var/data/people.json. If the file already exists, the persist loads it, and
+the file's contents replace the document the persist was created with. If
+there is no file, the persist writes its document there right away, so GET
+always serves the file.
 
-Below it, the document is walked as any dict or list is, and written the
-same way: a PUT sets an entry, a DELETE removes one. A write that succeeds
-writes the whole document to the file again, atomically, before it is
-answered, and announces the persist's URL -- the container it changed --
-wherever inside it the write was made.
+Requests below the persist's URL work on the document like on any dict or
+list: PUT sets an entry and DELETE removes one. After each successful
+change, the persist rewrites the whole file atomically before it responds.
+It then announces its own URL as changed, wherever in the document the
+change was made.
 
-JSON only, to start: its own URL as anything but .json is not found.
-TODO: its .html.
+For now, the persist itself is served only as JSON. Its URL with any other
+extension returns Not Found. TODO: serve it as .html.
 """
 
 import json
@@ -54,18 +55,18 @@ __all__ = ["Persist"]
 
 
 class Persist(Located):
-    """A JSON document, kept in its file, and served from it."""
+    """A JSON document, saved to a file and served from it."""
 
-    # Everything read at or below it is its file's: the file's ETag is theirs
+    # Responses for this URL and every URL below it use the file's ETag
     cached = True
 
     def __init__(self, document: Any = None) -> None:
-        # What it was made with: the document until its file says otherwise
+        # The starting document. A saved file replaces it when it loads.
         self.document: Any = {} if document is None else document
 
     async def load(self) -> None:
-        """Its file, if it has one, as the document; else the document,
-        written there now."""
+        """Load the document from its file, or create the file if there is
+        none."""
         if self.file is None:
             return
         text = await read_file(self.file)
@@ -75,12 +76,16 @@ class Persist(Located):
             await self.write()
 
     async def write(self) -> None:
-        """The whole document, to its file, atomically, and in a thread, so
-        the event loop is not kept waiting on the disk. With no file -- no
-        data directory -- it is kept in memory alone."""
+        """Save the whole document to its file, atomically.
+
+        The write runs in a thread so the event loop doesn't wait on the
+        disk. Without a data folder there is no file, and the document is
+        kept only in memory.
+        """
         plain(self.document, self.url or type(self).__name__)
         if self.file is not None:
-            # The document as it is now, made on the loop; written in a thread
+            # Serialize on the event loop, so the file matches the document
+            # as it is now, then write it in a thread
             await write_file(self.file, json.dumps(self.document))
 
 
@@ -100,7 +105,8 @@ async def _consume_persist(
 
 
 async def _produce_persist_json(thing: Persist, state: State) -> AsyncIterator[Chunk]:
-    """The persist at its own URL, as JSON: GET is its file, PUT replaces it."""
+    """Serve the persist's own URL as JSON. GET returns the file, and PUT
+    replaces the document."""
     method = state.get("method", "GET").upper()
     if method == "PUT":
         thing.document = state.get("parsed_body")
@@ -116,13 +122,16 @@ async def _produce_persist_json(thing: Persist, state: State) -> AsyncIterator[C
         "status": 200,
         "headers": [(b"content-type", b"application/json")],
     }
-    # The file as it is on disk, a chunk at a time
+    # Stream the file from disk, one chunk at a time
     yield SpecialResponse(start, b"", stream(thing.file))
 
 
 async def _produce_persist_xml(thing: Persist, state: State) -> AsyncIterator[Chunk]:
-    """The persist at its own URL, as XML, to read: its document, from memory
-    -- the same as its file -- when it is a dict, as only a dict is XML."""
+    """Serve the persist's own URL as read-only XML.
+
+    The XML comes from the document in memory, which matches the file. Only
+    a dict can be turned into XML, so any other document returns Not Found.
+    """
     if state.get("method", "GET").upper() != "GET":
         raise refuse("GET, HEAD")
     document: Any = thing.document
@@ -131,10 +140,10 @@ async def _produce_persist_xml(thing: Persist, state: State) -> AsyncIterator[Ch
     yield to_xml(document, type(thing).__name__)
 
 
-# A persist answers every method at its own URL: the dict or list it is in
-# hands it a PUT, rather than replacing it with what was sent. It is
-# produced as JSON and XML alone, the types it answers: as anything else it
-# is not found, and a listing links it as its .json. TODO: its .html.
+# A persist handles every method at its own URL itself. So a PUT to it
+# replaces its document, instead of its parent replacing the persist with
+# what was sent. It is served only as JSON and XML. Any other type returns
+# Not Found, and directory listings link to its .json. TODO: serve .html.
 add_consumer(Persist, _consume_persist, own_methods=True)
 add_producer(Persist, _produce_persist_json, "application/json")
 add_producer(Persist, _produce_persist_xml, "application/xml")
