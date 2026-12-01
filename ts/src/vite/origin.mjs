@@ -1,6 +1,7 @@
 /**
- * Vite's dev server, named in full in the HTML it writes: for a page that
- * another server -- mumulib's Python one -- serves from its own origin.
+ * Makes the HTML that Vite's dev server writes name the dev server by its
+ * full origin. This is for a page that another server, such as mumulib's
+ * Python server, serves from its own origin.
  *
  *     // vite.config.ts
  *     import { originPlugin } from 'mumulib/vite-plugin-origin'
@@ -10,45 +11,50 @@
  *       server: { host: '127.0.0.1', port: 5757, strictPort: true },
  *     })
  *
- * In development Vite writes the URLs in an HTML entry root-relative,
- * `/mumulib-vite/notes/main.ts`, whatever `base` or `server.origin` say.
- * Served from another origin, they would be asked of that server. After
- * Vite's own transform, this puts the dev server's origin in front of each:
- * wherever the base appears quoted, `"/mumulib-vite/`. A base that
- * distinctive is in nothing else on a page, so the HTML is not parsed, or
- * matched by pattern, to find them. So it needs one: with Vite's default,
- * `/`, every quoted root-relative URL would be rewritten, the page's links
- * to its own server's pages among them, and the dev server refuses to start. The browser then fetches Vite's client,
- * the page's modules and its stylesheets from Vite, and the client opens
- * its hot reloading websocket to Vite, the host it was loaded from. It also
- * sets `server.origin`, so the asset URLs Vite writes into modules and CSS
- * name it too.
+ * In development, Vite writes the URLs in an HTML entry as root-relative,
+ * such as `/mumulib-vite/notes/main.ts`, whatever `base` or `server.origin`
+ * say. When the page is served from another origin, the browser would ask
+ * that server for them. After Vite's own transform, this plugin puts the dev
+ * server's origin in front of each one, wherever the base appears in quotes,
+ * as in `"/mumulib-vite/`. A base that distinctive doesn't appear anywhere
+ * else on a page, so the plugin doesn't need to parse the HTML or match
+ * patterns to find the URLs.
  *
- * An entry's own URLs are root-relative, `<script src="/notes/main.ts">`,
- * which Vite writes under the base. A relative one, `src="./main.ts"`, Vite
- * leaves as it is, and it would resolve against the other server's page: so
- * a relative `src`, or a relative `href` on a `<link>`, is an error, in
- * development and in a build alike, naming the entry and the URL. Links to
- * other pages, `<a href>`, are the page's own, and left alone.
+ * That's why it needs a base of its own. With Vite's default, `/`, every
+ * quoted root-relative URL would be rewritten, including the page's links to
+ * its own server's pages, so the dev server refuses to start. With the
+ * rewrite, the browser fetches Vite's client, the page's modules and its
+ * stylesheets from Vite, and the client opens its hot reload websocket to
+ * Vite, the host it was loaded from. The plugin also sets `server.origin`,
+ * so the asset URLs that Vite writes into modules and CSS name Vite too.
  *
- * Nothing else needs it: imports inside the modules are root-relative and
- * resolve against the module's own URL, and Vite answers CORS for a page on
- * another of localhost's ports by default. mumulib's Python names the dev
- * server on the host each page was asked of, so a page opened from another
- * machine loads from there: for that, Vite listens beyond localhost,
- * server.host, and answers CORS for that origin, server.cors. It changes nothing in a build,
- * whose files the other server serves itself, under the base.
+ * An entry's own URLs are root-relative, as in
+ * `<script src="/notes/main.ts">`, which Vite rewrites under the base. Vite
+ * leaves a relative URL like `src="./main.ts"` unchanged, and it would
+ * resolve against the other server's page. So a relative `src`, or a
+ * relative `href` on a `<link>`, is an error, in development and in builds.
+ * The error names the entry and the URL. Links to other pages, `<a href>`,
+ * belong to the page, and are left alone.
  *
- * Plain JavaScript, typed with JSDoc, so that it ships as it is.
+ * Nothing else needs changing. Imports inside the modules are root-relative
+ * and resolve against the module's own URL, and by default Vite allows CORS
+ * from a page on another localhost port. mumulib's Python server names the
+ * dev server on the same host the page was requested from, so a page opened
+ * from another machine loads from there. For that to work, Vite has to
+ * listen beyond localhost (server.host) and allow CORS from that origin
+ * (server.cors). The plugin changes nothing in a build, whose files the
+ * other server serves itself, under the base.
+ *
+ * This file is plain JavaScript typed with JSDoc, so it ships as it is.
  */
 
-// Each src, and each <link>'s href: what a page loads, not where it links
+// Matches each src, and each <link>'s href: what a page loads, not its links.
 const LOADS =
   /<(?:link\b[^>]*?\shref|[a-z][\w-]*\b[^>]*?\ssrc)\s*=\s*["']?([^"'\s>]+)/gi
 
 /**
- * The URLs html loads relative to the page: neither root-relative nor with
- * a scheme of their own, as data: and https: have.
+ * Return the URLs that html loads relative to the page. These are URLs that
+ * aren't root-relative and have no scheme, such as data: or https:.
  *
  * @param {string} html
  * @returns {string[]}
@@ -60,7 +66,7 @@ export function relativeLoads(html) {
 }
 
 /**
- * html with each quoted URL under base naming origin in full.
+ * Return html with origin added in front of each quoted URL under base.
  *
  * @param {string} html
  * @param {string} base
@@ -68,7 +74,8 @@ export function relativeLoads(html) {
  * @returns {string}
  */
 export function withOrigin(html, base, origin) {
-  // split and join: replaceAll is ES2021, and the library targets ES2020
+  // Use split and join, because replaceAll is ES2021 and the library targets
+  // ES2020.
   return ['"', "'"].reduce(
     (text, quote) =>
       text.split(`${quote}${base}`).join(`${quote}${origin}${base}`),
@@ -77,18 +84,18 @@ export function withOrigin(html, base, origin) {
 }
 
 /**
- * The check alone: an entry loads nothing by a relative URL, which would
- * resolve against the page's own path, not Vite's base. For a server that
- * serves the page at its own path and passes the base on to Vite -- one
- * origin, nothing for originPlugin to put in front -- as mumulib's Python
- * does in development.
+ * Only the check that an entry loads nothing by a relative URL, which would
+ * resolve against the page's own path instead of Vite's base. Use this when
+ * a server serves the page at its own path and proxies the base to Vite, as
+ * mumulib's Python server does in development. Then everything is on one
+ * origin, and originPlugin has nothing to add.
  *
  * @returns {import('vite').Plugin}
  */
 export function rootRelativePlugin() {
   return {
     name: 'mumulib-origin:root-relative',
-    // Before Vite's transform, on the entry as it was written
+    // Run before Vite's transform, on the entry as it was written.
     transformIndexHtml: {
       order: 'pre',
       handler(html, { filename }) {
@@ -107,7 +114,7 @@ export function rootRelativePlugin() {
 }
 
 /**
- * @param {string} origin The dev server's origin, as the browser reaches it
+ * @param {string} origin The dev server's origin, as the browser reaches it.
  * @returns {import('vite').Plugin[]}
  */
 export function originPlugin(origin = 'http://127.0.0.1:5757') {
@@ -129,7 +136,7 @@ export function originPlugin(origin = 'http://127.0.0.1:5757') {
           )
         }
       },
-      // After Vite's transform, which has written them under the base
+      // Run after Vite's transform, which has put the URLs under the base.
       transformIndexHtml: {
         order: 'post',
         handler: (html) =>
@@ -139,14 +146,14 @@ export function originPlugin(origin = 'http://127.0.0.1:5757') {
   ]
 }
 
-// Where mumulib's Python serves the library's browser build, which its wheel
-// ships: the whole of it, and a module for each part
+// Where mumulib's Python server serves the library's browser build, which
+// its wheel includes: the whole library, and a module for each part.
 export const SERVER_LIBRARY = '/mumulib/browser/'
 
-// The parts of the library, each importable alone -- `mumulib/mumu` -- beside
-// the whole, `mumulib`. The one list: the library's build, the pages' build
-// and this plugin read it here, and package.json's exports name each part,
-// as a test checks
+// The parts of the library, each importable on its own, such as
+// `mumulib/mumu`, as well as the whole library, `mumulib`. This is the only
+// list: the library's build, the pages' build and this plugin all read it
+// here. package.json's exports must name each part, and a test checks that.
 export const LIBRARY_PARTS = [
   'state',
   'patslot',
@@ -158,10 +165,10 @@ export const LIBRARY_PARTS = [
 ]
 
 /**
- * The import map naming each of mumulib's module specifiers -- `mumulib`,
- * and `mumulib/<part>` -- by the URL the server serves it at.
+ * Return the import map that maps each of mumulib's module specifiers,
+ * `mumulib` and `mumulib/<part>`, to the URL the server serves it at.
  *
- * @param {string} [at] Where the server serves the browser build
+ * @param {string} [at] Where the server serves the browser build.
  * @returns {{ imports: Record<string, string> }}
  */
 export function libraryImportMap(at = SERVER_LIBRARY) {
@@ -186,12 +193,11 @@ export function isLibrary(id) {
 }
 
 /**
- * In a build, the library is the server's: left out of the pages, and
- * imported from mumulib's Python, which serves its browser build -- the
- * same version as itself -- at /mumulib/browser/. Each page is given an
- * import map naming it there, so every page shares the one copy, cached
- * once. In development it changes nothing, and the library is resolved as
- * Vite resolves it.
+ * In a build, leave the library out of the pages and load it from mumulib's
+ * Python server instead. The server serves its browser build, the same
+ * version as itself, at /mumulib/browser/. Each page gets an import map that
+ * points there, so every page shares one copy, cached once. In development
+ * this changes nothing, and Vite resolves the library as usual.
  *
  * @returns {import('vite').Plugin}
  */

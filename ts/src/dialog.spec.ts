@@ -2,7 +2,6 @@ import { test, expect } from './coverage.fixture'
 
 test.describe('Mumulib Dialog Tests', () => {
   test.beforeEach(async ({ page }) => {
-    // Ensure we have a clean state before each test
     await page.goto('about:blank')
   })
 
@@ -102,7 +101,6 @@ test.describe('Mumulib Dialog Tests', () => {
               one: ['only'],
               color: ['cyan', 'magenta'],
               notes: 'written',
-              // Nothing checked or chosen; and nothing for the disabled
               unchecked: [],
               unchosen: [],
             }),
@@ -142,8 +140,6 @@ test.describe('Mumulib Dialog Tests', () => {
       )
       await page.locator('input[name="selected.name"]').fill('Grace')
       await page.locator('input[name="selected.age"]').fill('45')
-      // A radio button not the last, a checkbox unchecked, the controls that
-      // are no input, and a list of checkboxes left with none checked
       await page.locator('input[value="medium"]').check()
       await page.locator('input[name="selected.agreed"]').uncheck()
       await page.locator('textarea[name="selected.bio"]').fill('Admiral')
@@ -213,8 +209,6 @@ test.describe('Mumulib Dialog Tests', () => {
       await expect(control('city')).toHaveValue('Paris')
       await expect(control('languages[]')).toHaveValues(['en', 'de'])
 
-      // Leaving a field gives nothing to the state, and a change of state
-      // meanwhile does not write over the draft
       const before = await person()
       await control('name').fill('Grace')
       await control('age').focus()
@@ -225,7 +219,6 @@ test.describe('Mumulib Dialog Tests', () => {
       await expect(control('age')).toHaveValue('45')
       expect(await person()).toBe(before)
 
-      // Cancelled, the object is as it was, and opened again so is the draft
       await page.getByRole('button', { name: 'Cancel' }).click()
       await expect(page.locator('#selected')).toBeHidden()
       expect(await person()).toBe(before)

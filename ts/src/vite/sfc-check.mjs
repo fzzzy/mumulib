@@ -1,26 +1,27 @@
 #!/usr/bin/env node
 /**
- * Type checking for .sfc.html components, which tsc cannot see and Vite only
- * strips of their types. Each component becomes, in memory, the module the
- * plugin makes of it; TypeScript checks those with the project's tsconfig,
- * their imports resolving as usual from disk; and every error is put back at
- * its line and column in the .sfc.html, the script being copied verbatim.
+ * Type checks .sfc.html components. tsc can't see them, and Vite only strips
+ * their types. Each component is turned, in memory, into the module the
+ * plugin makes of it. TypeScript checks those modules with the project's
+ * tsconfig, and their imports resolve from disk as usual. Because the script
+ * is copied verbatim, each error is reported at its line and column in the
+ * .sfc.html.
  *
  * The files the tsconfig names are checked too, in the same program, and an
- * import of a .sfc.html in any of them resolves to that module: so importing
- * a component gives its own class, with its own properties, where tsc alone
- * knows only the `declare module '*.sfc.html'` of sfc-client, some custom
- * element. Run it in place of tsc, not beside it.
+ * import of a .sfc.html in any of them resolves to the component's module.
+ * So importing a component gives its own class, with its own properties.
+ * tsc alone only knows sfc-client's `declare module '*.sfc.html'`, which is
+ * just some custom element. Run this instead of tsc, not as well as tsc.
  *
  *     mumulib-sfc-check [--project tsconfig.json] [--declarations] [dir or file ...]
  *
- * With --declarations it also writes each component's declarations beside it,
- * <name>.sfc.html.d.ts, so tsc and editors know its class too.
+ * With --declarations, it also writes each component's declarations next to
+ * it, as <name>.sfc.html.d.ts, so tsc and editors know its class too.
  *
- * With no paths it checks every .sfc.html under the working directory. It
- * exits 1 if anything is wrong, printing errors as tsc does.
+ * With no paths, it checks every .sfc.html under the working directory. It
+ * prints errors the way tsc does, and exits with status 1 if there are any.
  *
- * Plain JavaScript, typed with JSDoc, so that it ships as it is.
+ * This file is plain JavaScript typed with JSDoc, so it ships as it is.
  */
 import fs from 'node:fs'
 import path from 'node:path'
@@ -30,7 +31,7 @@ import { parseSfc } from './sfc.mjs'
 const SKIP = new Set(['node_modules', 'dist', 'coverage-frontend', 'var'])
 
 /**
- * Every .sfc.html in or under `paths`, absolute.
+ * Return the absolute path of every .sfc.html in or under `paths`.
  *
  * @param {string[]} paths
  * @returns {string[]}
@@ -56,20 +57,20 @@ export function findSfcFiles(paths) {
 
 /**
  * @typedef {object} SfcError
- * @property {string} file the .sfc.html
- * @property {number} line 1-based
- * @property {number} column 1-based
- * @property {number} code the TS error number
+ * @property {string} file The .sfc.html file.
+ * @property {number} line The line, counting from 1.
+ * @property {number} column The column, counting from 1.
+ * @property {number} code The TypeScript error number.
  * @property {string} message
  */
 
 /**
- * The type errors in `files`, placed in the .sfc.html they belong to.
+ * Return the type errors in `files`, placed in the .sfc.html they belong to.
  *
- * @param {string[]} files absolute paths of .sfc.html files
- * @param {{ project?: string, sources?: boolean }} [options] the tsconfig,
- *   found from the working directory if not given; and whether to check the
- *   files it names too, not only the components
+ * @param {string[]} files Absolute paths of .sfc.html files.
+ * @param {{ project?: string, sources?: boolean }} [options] The tsconfig,
+ *   found from the working directory if not given, and whether to also check
+ *   the files it names, not only the components.
 
  * @returns {Promise<SfcError[]>}
  */
@@ -81,7 +82,7 @@ export async function checkSfc(files, options = {}) {
   /** @type {SfcError[]} */
   const errors = []
   for (const diagnostic of ts.getPreEmitDiagnostics(program)) {
-    // A project file's error is where it says, as tsc would put it
+    // Report a project file's error where it is, as tsc would.
     if (diagnostic.file && reported.has(diagnostic.file.fileName)) {
       const where = diagnostic.file.getLineAndCharacterOfPosition(
         diagnostic.start ?? 0,
@@ -97,8 +98,8 @@ export async function checkSfc(files, options = {}) {
     }
     const module = diagnostic.file && modules.get(diagnostic.file.fileName)
     if (!module) continue
-    // Past the generated header, the module is the script verbatim, so an
-    // offset in one is an offset in the other
+    // After the generated header, the module is the script verbatim, so an
+    // offset in one is the same offset in the other.
     const headerLength = module.code.length - (module.script?.length ?? 0)
     const offset = diagnostic.start ?? 0
     const at =
@@ -118,15 +119,16 @@ export async function checkSfc(files, options = {}) {
 }
 
 /**
- * Declarations for each component in `files`, written beside it as
- * `<name>.sfc.html.d.ts`: what TypeScript reads for `import ... from
- * './<name>.sfc.html'`, with no setting needed, ahead of sfc-client's
- * wildcard. So tsc and an editor know a component's own class too. They are
- * generated from the component, and are not for editing or committing.
+ * Write declarations for each component in `files`, next to it, as
+ * `<name>.sfc.html.d.ts`. TypeScript reads that file for
+ * `import ... from './<name>.sfc.html'`, without any settings, before
+ * sfc-client's wildcard. So tsc and editors know a component's own class
+ * too. The files are generated from the component, so don't edit or commit
+ * them.
  *
- * @param {string[]} files absolute paths of .sfc.html files
- * @param {{ project?: string }} [options] the tsconfig, as for checkSfc
- * @returns {Promise<string[]>} the declaration files written
+ * @param {string[]} files Absolute paths of .sfc.html files.
+ * @param {{ project?: string }} [options] The tsconfig, as for checkSfc.
+ * @returns {Promise<string[]>} The declaration files written.
  */
 export async function writeDeclarations(files, options = {}) {
   const { program, modules } = await buildProgram(files, options, {
@@ -152,9 +154,9 @@ export async function writeDeclarations(files, options = {}) {
 }
 
 /**
- * The program checkSfc and writeDeclarations share: the components as the
- * plugin makes them, the tsconfig's own files if asked for, and imports of a
- * .sfc.html resolving to its component.
+ * Build the program that checkSfc and writeDeclarations share. It holds the
+ * components as the plugin makes them, and the tsconfig's own files if
+ * asked for. Imports of a .sfc.html resolve to its component.
  *
  * @param {string[]} files
  * @param {{ project?: string, sources?: boolean }} options
@@ -173,11 +175,11 @@ async function buildProgram(files, options, overrides) {
     moduleResolution: ts.ModuleResolutionKind.Bundler,
     skipLibCheck: true,
   }
-  // The project's declarations come too -- its vite/client, its
-  // sfc-client -- but only errors in the components are reported
+  // Include the project's declarations too, such as its vite/client and
+  // sfc-client, but only report errors in the components.
   /** @type {string[]} */
   let declarations = []
-  // The project's own files, checked and reported alongside the components
+  // The project's own files, checked and reported along with the components.
   /** @type {string[]} */
   let sources = []
   if (configPath) {
@@ -197,7 +199,7 @@ async function buildProgram(files, options, overrides) {
 
   /** @type {Map<string, { file: string, source: string, code: string, script: { start: number, length: number, lines: number } | null }>} */
   const modules = new Map()
-  /** The module a .sfc.html becomes, made the first time it is asked for. @param {string} file */
+  /** Return the module a .sfc.html becomes, making it the first time. @param {string} file */
   const moduleFor = (file) => {
     const name = `${file}.ts`
     if (!modules.has(name)) {
@@ -219,8 +221,9 @@ async function buildProgram(files, options, overrides) {
       ? ts.createSourceFile(name, module.code, languageVersion, true)
       : getSourceFile.call(host, name, languageVersion, ...rest)
   }
-  // An import of a .sfc.html is its component's module, as the plugin makes
-  // it -- not the wildcard declaration -- and the rest resolve as usual
+  // Resolve an import of a .sfc.html to its component's module, as the
+  // plugin makes it, not to the wildcard declaration. Other imports resolve
+  // as usual.
   host.resolveModuleNameLiterals = (literals, containing, redirected, opts) =>
     literals.map((literal) => {
       const specifier = literal.text
@@ -267,8 +270,8 @@ async function main(argv) {
     else paths.push(argv[i])
   }
   const files = findSfcFiles(paths.length ? paths : ['.'])
-  // Given a tsconfig, its own files are checked too; searching from the
-  // working directory, as before, only the components are
+  // With a tsconfig given, its own files are checked too. When it's found by
+  // searching from the working directory, only the components are checked.
   const errors = await checkSfc(files, {
     project,
     sources: project !== undefined,

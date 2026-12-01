@@ -2,8 +2,8 @@ import eslintConfigPrettier from 'eslint-config-prettier'
 import globals from 'globals'
 import tseslint from 'typescript-eslint'
 
-// Set up as omnicompy's is, without the Vue: typescript-eslint's
-// recommended rules, with formatting left to prettier.
+// Set up like omnicompy's, without Vue: typescript-eslint's recommended
+// rules, with formatting left to prettier.
 export default tseslint.config(
   {
     ignores: [
@@ -14,7 +14,7 @@ export default tseslint.config(
       'playwright-report/**',
       'test-results/**',
       'var/**',
-      // Generated from .sfc.html components
+      // Generated from .sfc.html components.
       '**/*.sfc.html.d.ts',
     ],
   },
@@ -27,7 +27,8 @@ export default tseslint.config(
       },
     },
     rules: {
-      // A leading underscore marks a parameter kept for its place
+      // A leading underscore marks a parameter that's only there to hold its
+      // position.
       '@typescript-eslint/no-unused-vars': [
         'error',
         { argsIgnorePattern: '^_' },
@@ -35,7 +36,7 @@ export default tseslint.config(
     },
   },
   {
-    // Node-side files: the build and test tooling
+    // Files that run in Node: the build and test tools.
     files: [
       '*.mts',
       '*.ts',

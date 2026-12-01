@@ -1,13 +1,15 @@
 /**
- * The app: the one component on a page that has state of its own, and whose
- * template is the page itself. mountApp(Page) takes the body's markup, as
- * the page has it, sample content and all, as the app's template, and draws
- * the app there from then on -- or another element's, mountApp(Page, root),
- * for an app in part of a page -- no shadow root, so the page's own styles
- * reach it. It hands its state to the components in it as a component hands
- * its state to those inside it, by `data-prop`. They ask for changes with
- * events, which come back up to the app's methods by `data-on`, and the app
- * changes its state, which draws the page again.
+ * The app is the one component on a page that has its own state, and its
+ * template is the page itself. mountApp(Page) uses the body's markup as the
+ * app's template, exactly as the page has it, sample content included, and
+ * draws the app there from then on. For an app in only part of a page, pass
+ * another element: mountApp(Page, root). There's no shadow root, so the
+ * page's own styles apply.
+ *
+ * The app passes its state to the components inside it with `data-prop`,
+ * the same way a component passes state to its children. The components ask
+ * for changes with events, which reach the app's methods through `data-on`.
+ * The app then changes its state, which redraws the page.
  *
  *     <body>
  *       <my-opener data-prop="open=open" data-on="toggle=toggle"></my-opener>
@@ -18,7 +20,7 @@
  *
  *     class Page extends App<{ open: boolean }> {
  *       static state = { open: false }
- *       // What comes and goes is a list of none or one.
+ *       // Something that comes and goes is a list of zero or one items.
  *       get panels() {
  *         return this.state.open ? [{ key: 'panel' }] : []
  *       }
@@ -31,39 +33,40 @@
  *     }
  *     mountApp(Page)
  *
- * Everything a Mumu component has, the app has: slots, data-attr,
- * data-prop, foreach lists, `on<Event>` methods, refs, onMount, onRender.
- * And beside them:
+ * An app has everything a Mumu component has: slots, data-attr, data-prop,
+ * foreach lists, `on<Event>` methods, refs, onMount and onRender. It also
+ * has the following:
  *
- * - `this.update(change)` changes its state: the change is merged into it,
- *   by mumulib's state, and the page drawn again, once for the whole change.
- * - `data-on="close=closeDialog,retry=retry"` on any element of the page, in
- *   a foreach row too, calls the method named when the event named reaches
- *   it -- a component's own events, which `emit` sends out of every
- *   component around it, as well as the browser's.
+ * - `this.update(change)` changes the state. mumulib's state merges the
+ *   change in, and the page is redrawn once for the whole change.
+ * - `data-on="close=closeDialog,retry=retry"` on any element of the page,
+ *   including a foreach row, calls the named method when the named event
+ *   reaches that element. This works for browser events, and for components'
+ *   own events, which `emit` sends out through every component around it.
  * - The state is frozen: the state object, and each value in it, one level
- *   down. A change is a new value, as a component sees only a new value as a
- *   change; frozen, an array pushed onto or an object assigned to throws
- *   where it happens, rather than showing nothing.
- * - There is one app on a page: mounting a second while the first is in the
+ *   down. A change has to be a new value, because a component only sees a
+ *   new value as a change. Because the state is frozen, pushing onto an
+ *   array or assigning to an object in it throws right there, instead of
+ *   silently showing nothing.
+ * - A page has one app. Mounting a second one while the first is on the
  *   page throws.
- * - Define the page's custom elements before mounting it: the app sets their
- *   properties as it first draws.
+ * - Define the page's custom elements before mounting the app, because the
+ *   app sets their properties when it first draws.
  */
 import { Mumu, mumuView } from './mumu.js'
 import * as mumuState from './state.js'
 
-// What a dialog's method is called with: its form's values, by name.
+// The arguments a dialog's method is called with: its form's values, by name.
 export type { FormArgs } from './controls.js'
 
-/** A value frozen, if it is an object; its own values are not. */
+/** Freeze a value if it's an object. Its own values aren't frozen. */
 function frozen<T>(value: T): T {
   return value !== null && typeof value === 'object'
     ? Object.freeze(value)
     : value
 }
 
-/** A change with each of its values frozen. */
+/** Return a change with each of its values frozen. */
 function freezeValues<S extends object>(change: Partial<S>): Partial<S> {
   const out: Record<string, unknown> = {}
   for (const [key, value] of Object.entries(change)) out[key] = frozen(value)
@@ -74,7 +77,7 @@ export class App<
   S extends object,
   R extends object = Record<string, HTMLElement>,
 > extends Mumu<S, R> {
-  /** Change the state: merged into it, each value frozen, and drawn. */
+  /** Change the state: merge in the change, freeze each value, and redraw. */
   protected update(change: Partial<S>): void {
     void mumuState.set_state(freezeValues(change))
   }
@@ -82,7 +85,7 @@ export class App<
 
 type AppClass = typeof App<object, object>
 
-/** The `event=method` pairs of an element's data-on. */
+/** Return the `event=method` pairs of an element's data-on. */
 function handlersOf(el: Element): Map<string, string> {
   const found = new Map<string, string>()
   for (const pair of (el.getAttribute('data-on') ?? '').split(',')) {
@@ -94,7 +97,7 @@ function handlersOf(el: Element): Map<string, string> {
   return found
 }
 
-/** The elements with a data-on under node, in its templates' rows too. */
+/** Return the elements with a data-on under node, including in its templates. */
 function withDataOn(node: ParentNode): Element[] {
   const found = Array.from(node.querySelectorAll('[data-on]'))
   for (const template of Array.from(node.querySelectorAll('template'))) {
@@ -104,8 +107,9 @@ function withDataOn(node: ParentNode): Element[] {
 }
 
 /**
- * Every event any data-on in the page names, each checked against the app's
- * methods: one naming no method would never be called.
+ * Return every event named by a data-on in the page. Check each against the
+ * app's methods, because a data-on that names a missing method would never
+ * be called.
  */
 function dataOnEvents(cls: AppClass, root: Element): Set<string> {
   const events = new Set<string>()
@@ -125,18 +129,18 @@ function dataOnEvents(cls: AppClass, root: Element): Set<string> {
   return events
 }
 
-// Where the app on the page is drawn, while there is one.
+// The element the page's app is drawn in, while there is one.
 let current: Element | null = null
-// Whether the state has been given the app's own, the first time one mounts.
+// Whether the first app to mount has put its initial state in the state.
 let seeded = false
 
 /**
- * Draw the app in root -- the body, unless another element is given -- whose
- * markup is its template, from the state from now on. Its scripts go in the
- * head, then, a module script being deferred anyway: what is in the body is
- * the app's. The first app mounted starts the state from its `static state`;
- * one mounted again, after the first has left the page, draws the state as
- * it is.
+ * Draw the app in root, from the state, from now on. root is the body unless
+ * another element is given, and its markup is the app's template. So put the
+ * page's scripts in the head, which is fine because module scripts are
+ * deferred anyway: everything in the body belongs to the app. The first app
+ * mounted starts the state from its `static state`. An app mounted again,
+ * after the first has left the page, draws the state as it is.
  */
 export function mountApp(cls: AppClass, root: Element = document.body): void {
   if (current?.isConnected) {
@@ -146,12 +150,14 @@ export function mountApp(cls: AppClass, root: Element = document.body): void {
     throw new Error(`${cls.name} is not an App`)
   current = root
 
-  // data-on, read before the first render puts rows in: each event heard
-  // once, at root, as it goes down -- so one that does not bubble is heard
-  // too -- and handed to the method the nearest element on its way names.
+  // Read data-on before the first render adds rows. Listen for each event
+  // once, at root, in the capture phase, so that events that don't bubble
+  // are heard too. Each event goes to the method named by the nearest
+  // element on its path.
   const events = dataOnEvents(cls, root)
-  // A bound control's change is a change of the app's state: by update(),
-  // which an app may have go through something else -- a store, say.
+  // A change to a bound control changes the app's state, through update().
+  // An app can override update() to go through something else, such as a
+  // store.
   const view = mumuView<Record<string, unknown>>(cls, root, (change) =>
     (view.delegate as unknown as App<object>)['update'](change),
   )
@@ -165,7 +171,7 @@ export function mountApp(cls: AppClass, root: Element = document.body): void {
       (e) => {
         for (const node of e.composedPath()) {
           if (node === root) return
-          // Only the page's own elements: not those inside a component.
+          // Only the page's own elements, not those inside a component.
           if (
             !(node instanceof Element) ||
             node.getRootNode() !== root.getRootNode()
@@ -184,8 +190,8 @@ export function mountApp(cls: AppClass, root: Element = document.body): void {
 
   const keys = Object.keys(cls.state)
   void mumuState.onstate(async (s: Record<string, unknown>) => {
-    // An app that has left the page draws nothing: mumulib's state cannot
-    // forget a callback yet.
+    // An app that has left the page draws nothing. mumulib's state can't
+    // remove a callback yet.
     if (current !== root) return
     const change: Record<string, unknown> = {}
     for (const key of keys) if (key in s) change[key] = frozen(s[key])

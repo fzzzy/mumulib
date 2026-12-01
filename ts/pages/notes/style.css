@@ -5,12 +5,13 @@ body {
   padding: 0 1rem;
 }
 
-/* The trash at the top left, who is here at the top right */
+/* The trash at the top left, and who's here at the top right. */
 header {
   display: flex;
   align-items: center;
   gap: 1rem;
-  /* In view however far the notes are scrolled: the trash is dragged to */
+  /* Stays in view however far the notes scroll, so notes can be dragged to
+     the trash. */
   position: sticky;
   top: 0;
   z-index: 2;
@@ -71,8 +72,8 @@ h1 {
   margin: 1.5rem 0;
 }
 
-/* A note's own look is its component's: what the page draws on one is
-   where it is being dragged, and where it would land */
+/* A note's own look belongs to its component. The page only draws where a
+   note is being dragged, and where it would land. */
 note-row.dragging {
   position: relative;
   z-index: 1;

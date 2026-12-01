@@ -1,8 +1,8 @@
-// A player's name, in the order heraldry describes a coat of arms -- the
-// beast first, then what it is doing, then its colour, as in "a lion
-// rampant gules" -- in today's words: "Otter Swimming Teal". The colour in
-// the name is the colour the player is shown in, on the row it is at and in
-// the key, so the name says which outline is whose.
+// A player's name, in the order heraldry describes a coat of arms: the
+// animal first, then what it's doing, then its color, as in "a lion rampant
+// gules". The words are modern, as in "Otter Swimming Teal". The color in
+// the name is the color the player is shown in, on the note they're at and
+// in the key, so the name tells you which outline is whose.
 
 // prettier-ignore
 const BEASTS = [
@@ -22,7 +22,8 @@ const DOINGS = [
   'Nesting', 'Pouncing', 'Stretching', 'Wandering', 'Yawning',
 ]
 
-// Each a colour an outline can be told apart by on white: named as it looks
+// Colors that are easy to tell apart as outlines on white, named for how they
+// look.
 export const COLORS: Record<string, string> = {
   Red: '#d32f2f',
   Vermilion: '#e8501c',
@@ -55,7 +56,7 @@ function pick<T>(from: readonly T[]): T {
   return from[n! % from.length]!
 }
 
-/** A name, and the colour it ends with. */
+/** Return a name, and the color it ends with. */
 export function heraldic(): { name: string; color: string } {
   const colour = pick(Object.keys(COLORS))
   return {
@@ -64,7 +65,7 @@ export function heraldic(): { name: string; color: string } {
   }
 }
 
-/** An id or a key: random, and as long as asked, in letters and digits. */
+/** Return a random ID or key of the given length, in letters and digits. */
 export function randomId(length = 10): string {
   const letters = '0123456789abcdefghijklmnopqrstuvwxyz'
   return Array.from(

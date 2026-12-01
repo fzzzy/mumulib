@@ -1,7 +1,8 @@
-// The entries of the pages Python serves: every index.html under root, at
-// any depth -- an entry is always a directory's index, its slash. Each is
-// named by its directory, as rolldown names its chunks: notes, and
-// notes/settings for notes/settings/index.html, and index for pages' own.
+// The entries for the pages Python serves: every index.html under root, at
+// any depth. An entry is always a directory's index, served at its slash.
+// Each is named for its directory, which is how rolldown names its chunks:
+// notes, notes/settings for notes/settings/index.html, and index for the
+// root's own index.html.
 import * as fs from 'node:fs'
 import * as path from 'node:path'
 
@@ -15,7 +16,7 @@ export function pageEntries(root) {
       .readdirSync(root, { recursive: true, encoding: 'utf8' })
       .filter((file) => path.basename(file) === 'index.html')
       .map((file) => [
-        // The directory's own index, pages/index.html, is named index
+        // The root's own index, pages/index.html, is named index.
         path.dirname(file) === '.'
           ? 'index'
           : path.dirname(file).split(path.sep).join('/'),

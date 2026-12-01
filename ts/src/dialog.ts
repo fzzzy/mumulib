@@ -1,19 +1,19 @@
 /**
  * Dialog
  *
- * This module provides functions for handling dialog interactions.
+ * Opens dialogs that edit part of the state.
  *
  * Functions:
  * - do_dialog(dialog_name: string, path: string, render: (el: HTMLElement, state: object) => HTMLElement): void
- *   Opens a dialog, renders its content, and handles form submissions.
- *   Submitting a form saves it: the form the dialog's returnValue names, or
- *   else the one submitted. Closing it any other way -- Escape, or a submit
- *   button whose value is "cancel" -- saves nothing.
+ *   Opens a dialog, renders its content, and handles its forms. Submitting
+ *   saves a form: the one named by the dialog's returnValue, or else the one
+ *   submitted. Closing the dialog any other way, with Escape or a submit
+ *   button whose value is "cancel", saves nothing.
  *
  *   Parameters:
- *   - dialog_name: The ID of the dialog element to be opened.
- *   - path: The path to the state object to be used for rendering the dialog.
- *   - render: A function that takes an HTMLElement and a state object, and returns an HTMLElement representing the rendered dialog content.
+ *   - dialog_name: The ID of the dialog element to open.
+ *   - path: The path of the state object that the dialog renders.
+ *   - render: A function that takes an HTMLElement and a state object, and returns an HTMLElement with the dialog's rendered content.
  *
  *   Return value:
  *   - void
@@ -27,7 +27,8 @@ import { show, form_args } from './controls.js'
 import type { Control, FormArgs } from './controls.js'
 import { log } from './debugging.js'
 
-// May fill the dialog in place and return it, and may be async: it is awaited
+// It can fill in the dialog in place and return it. It can also be async,
+// because it's awaited.
 type RenderFunc = (
   el: HTMLElement,
   state: object,
@@ -47,8 +48,8 @@ async function do_dialog(
     const clone = await render(dialog, substate)
     log('cloned', dialog, clone)
     morphdom(dialog, clone)
-    // Its selected.* controls, a draft of the selected object: filled from it
-    // now, and given back only by a submit without a method
+    // The selected.* controls are a draft of the selected object. Fill them
+    // from it now. They're only saved back by a submit without a method.
     for (const control of Array.from(
       dialog.querySelectorAll<Control>('input, select, textarea'),
     )) {
@@ -60,14 +61,14 @@ async function do_dialog(
         )
       }
     }
-    // The form submitted this showing; none, and the dialog was cancelled
+    // The form submitted this time. If none is, the dialog was cancelled.
     let submitted: HTMLFormElement | null = null
     for (const d of Array.from(dialog.querySelectorAll('form'))) {
       d.onsubmit = (event) => {
         event.preventDefault()
         submitted = d
-        // What method="dialog" would have done: the button's value is the
-        // dialog's returnValue, so a Cancel button cancels
+        // Do what method="dialog" would do: the button's value becomes the
+        // dialog's returnValue, so a Cancel button cancels.
         const button = event.submitter
         dialog.close(
           button instanceof HTMLButtonElement ||
@@ -77,21 +78,22 @@ async function do_dialog(
         )
       }
     }
-    // A dialog keeps its returnValue from one showing to the next: a Cancel
-    // last time would make this one's Save a cancel too
+    // A dialog keeps its returnValue from one showing to the next. Without
+    // this reset, a Cancel last time would turn this time's Save into a
+    // cancel too.
     dialog.returnValue = ''
     dialog.showModal()
     dialog.onclose = async () => {
       log('closing', dialog)
       const returnValue = dialog.returnValue
-      // Escape closes the dialog without a submit, as does close() from code
+      // Escape closes the dialog without a submit, and so does calling close().
       if (submitted === null || returnValue === 'cancel') {
         set_state({ selected: undefined })
         return
       }
-      // The name compared as text, not built into a selector, so any
-      // returnValue is a name; and the attribute, which a control named
-      // "name" does not hide as it does form.name
+      // Compare the name as text rather than building a selector, so any
+      // returnValue works as a name. Read the attribute, because a control
+      // named "name" hides form.name but not the attribute.
       const named = Array.from(dialog.querySelectorAll('form')).find(
         (f) => f.getAttribute('name') === returnValue,
       )
@@ -111,10 +113,11 @@ async function do_dialog(
           await result
         }
       } else {
-        // Every control, as a method has them: a radio button's value only
-        // as it is checked, and a select's and a textarea's too. But a
-        // checkbox says whether it is checked, as it does bound to the state,
-        // where the form's data would have its value, and only if checked
+        // Read every control the same way a method gets them, including
+        // checked radio buttons, selects and textareas. The exception is a
+        // checkbox: it gives whether it's checked, as it does when bound to
+        // the state. The form data would only give its value, and only when
+        // it's checked.
         const values: { [name: string]: string | string[] | boolean } =
           form_args(form)
         for (const box of Array.from(

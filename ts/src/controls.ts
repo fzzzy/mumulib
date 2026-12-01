@@ -1,13 +1,15 @@
-// What the state and dialog modules both do to a form's controls. Neither
-// index.ts nor anything else exports it.
+// Helpers for form controls, used by both the state and dialog modules.
+// index.ts doesn't export them.
 
 type Control = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement
 
-// A value, shown by a control: a checkbox checked if it is truthy, or, given
-// a list, if its own value is in it; a radio button checked if its own value
-// is the one given -- its value left as it is, as it is what the button
-// stands for; a multiple select's options chosen if theirs are in the list;
-// and anything else given its text
+// Show a value in a control:
+// - A checkbox is checked if the value is truthy. If the value is a list,
+//   it's checked if the checkbox's own value is in the list.
+// - A radio button is checked if its own value equals the value. Its own
+//   value doesn't change, because it's what the button stands for.
+// - A multiple select chooses the options whose values are in the list.
+// - Any other control shows the value as text.
 function show(el: Control, value: unknown) {
   if (el instanceof HTMLInputElement && el.type === 'checkbox') {
     el.checked = Array.isArray(value)
@@ -20,7 +22,7 @@ function show(el: Control, value: unknown) {
       option.selected = Array.isArray(value) && value.includes(option.value)
     }
   } else {
-    // Nothing there is an empty field, not the text "undefined"
+    // Show null or undefined as an empty field, not the text "undefined"
     const text = value === undefined || value === null ? '' : String(value)
     if (el.value !== text) {
       el.value = text
@@ -28,14 +30,15 @@ function show(el: Control, value: unknown) {
   }
 }
 
-// A dialog's draft: a selected.* control in a <dialog>, which the dialog
-// fills as it opens and saves as it is submitted, and the state neither
-// shows nor writes to while it is open
+// Whether a control is a dialog draft: a selected.* control in a <dialog>.
+// The dialog fills it when it opens and saves it when it's submitted. While
+// the dialog is open, the state leaves the control alone.
 function drafted(el: Control): boolean {
   return el.name.startsWith('selected.') && el.closest('dialog') !== null
 }
 
-// A checkbox or a radio button: what it says is whether it is checked
+// Whether an element is a checkbox or a radio button, whose value is whether
+// it's checked.
 function checkable(el: Element): el is HTMLInputElement {
   return (
     el instanceof HTMLInputElement &&
@@ -43,9 +46,11 @@ function checkable(el: Element): el is HTMLInputElement {
   )
 }
 
-// What a control says, as the state holds it: a checkbox whether it is
-// checked; a radio button, which only says so as it is checked, its value;
-// a multiple select the values of its chosen options
+// Read a control's value the way the state stores it:
+// - A checkbox gives whether it's checked.
+// - A radio button gives its value. It's only read while it's checked.
+// - A multiple select gives the values of its chosen options.
+// - Any other control gives its value.
 function read(el: Control): string | boolean | string[] {
   if (el instanceof HTMLInputElement && el.type === 'checkbox') {
     return el.checked
@@ -64,16 +69,17 @@ function isControl(el: unknown): el is Control {
   )
 }
 
-// What a form's method is called with: each control's value by its name. A
-// name ending in [] is always a list, without the brackets -- a multiple
-// select with one choice is still a list, and one with none an empty list --
-// and a name given twice is a list too.
+// The arguments a form's method is called with: each control's value, by
+// name. A name that ends in [] always gives a list, and the brackets are
+// dropped. A multiple select with one choice still gives a list, and one with
+// no choices gives an empty list. A name that appears twice also gives a
+// list.
 type FormArgs = { [key: string]: string | string[] }
 
 function form_args(form: HTMLFormElement): FormArgs {
   const args: FormArgs = {}
-  // FormData, not the form's <input>s: a <textarea>, a <select> and a
-  // form-associated custom element are values too
+  // Use FormData rather than the form's <input> elements, so that <textarea>,
+  // <select> and form-associated custom elements are included.
   for (const [key, value] of new FormData(form)) {
     if (typeof value !== 'string') {
       continue
@@ -89,9 +95,9 @@ function form_args(form: HTMLFormElement): FormArgs {
       args[name] = listed ? [value] : value
     }
   }
-  // A list nothing was sent for -- no box checked, no option chosen -- is
-  // empty, as the server's form.texts has it; but not one whose controls are
-  // all disabled, which the form does not send at all
+  // A list with nothing sent, such as no boxes checked or no options chosen,
+  // is an empty list, the same as the server's form.texts. A list whose
+  // controls are all disabled is left out, because the form doesn't send it.
   for (const control of Array.from(form.elements)) {
     const key = control.getAttribute('name')
     if (key?.endsWith('[]') && !control.matches(':disabled')) {
@@ -101,8 +107,8 @@ function form_args(form: HTMLFormElement): FormArgs {
   return args
 }
 
-// The page's markup an app draws: its this.* controls are the app's,
-// bound by Mumu, and the state module's own this.* binding leaves them be
+// Markup that an app draws. Mumu binds the this.* controls inside it, so the
+// state module's own this.* binding skips them.
 const claimed = new WeakSet<Node>()
 
 function inClaimed(el: Node): boolean {

@@ -1,8 +1,3 @@
-/**
- * Rows: a list in the state, a row each, and in each row a control bound to
- * its own item. Checking a box changes that item's done; removing a row
- * leaves the others bound to theirs.
- */
 import { App, mountApp } from 'mumulib/app'
 
 interface Item {

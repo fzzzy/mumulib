@@ -1,9 +1,9 @@
 /**
- * Single-file components as HTML: a `.sfc.html` holds a `<template>` and a
- * `<script>`, and importing it gives the custom element class its script
- * exports -- or, with no script, one that renders the template into its
- * shadow root. The script is TypeScript, and sees `template` (the parsed
- * `<template>`) and `defineComponent(template)`.
+ * Single-file components written as HTML. A `.sfc.html` file holds a
+ * `<template>` and a `<script>`. Importing it gives the custom element class
+ * that its script exports. With no script, it gives a class that renders the
+ * template into its shadow root. The script is TypeScript, and can use
+ * `template` (the parsed `<template>`) and `defineComponent(template)`.
  *
  *     // vite.config.ts
  *     import { sfcPlugin } from 'mumulib/vite-plugin-sfc'
@@ -13,16 +13,16 @@
  *     import Counter from './counter.sfc.html'
  *     customElements.define('my-counter', Counter)
  *
- * Each component is a module named `<path>.sfc.html?sfc&lang.ts`, as Vue names
- * a `<script lang="ts">`: Vite's own TypeScript transform compiles it, and
- * coverage tools instrument it. A `\0`-prefixed virtual module, which this
- * used to be, is skipped by istanbul on principle, so no component's script
- * was ever counted. The module is the script as it is in the file, with the
- * template code put in front, and its source map puts every token of the
- * script back where it is in the `.sfc.html`.
+ * Each component is a module named `<path>.sfc.html?sfc&lang.ts`, the way
+ * Vue names a `<script lang="ts">`. That way Vite's own TypeScript transform
+ * compiles it, and coverage tools instrument it. This used to be a
+ * `\0`-prefixed virtual module, but istanbul always skips those, so no
+ * component's script was ever counted. The module is the script exactly as
+ * it is in the file, with the template code added in front. Its source map
+ * maps every token of the script back to its place in the `.sfc.html`.
  *
- * Plain JavaScript, typed with JSDoc, so that it ships as it is: tsc checks it
- * and writes its declarations, and nothing has to build it.
+ * This file is plain JavaScript typed with JSDoc, so it ships as it is: tsc
+ * checks it and writes its declarations, and nothing has to build it.
  */
 import fs from 'node:fs'
 
@@ -42,7 +42,7 @@ function defineComponent(template: HTMLTemplateElement): CustomElementConstructo
     }
   };
 }
-// The script's to use or not: never unused, under noUnusedLocals
+// The script may not use it, so mark it used for noUnusedLocals.
 void defineComponent;
 `
 }
@@ -50,7 +50,7 @@ void defineComponent;
 const BASE64 =
   'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
 
-/** One number as a source map's base64 VLQ. @param {number} n */
+/** Encode a number as a source map base64 VLQ. @param {number} n */
 function vlq(n) {
   let rest = n < 0 ? (-n << 1) | 1 : n << 1
   let out = ''
@@ -64,9 +64,10 @@ function vlq(n) {
 }
 
 /**
- * The mappings for text copied verbatim from `source` at `start`, after
- * `before` generated lines: a point at each word and punctuation mark, so a
- * position anywhere in the script maps back to its own line and column.
+ * Return the source map mappings for text copied verbatim from `source` at
+ * `start`, after `before` generated lines. There's a mapping at each word and
+ * punctuation mark, so any position in the script maps back to its own line
+ * and column.
  *
  * @param {string} source
  * @param {number} start
@@ -76,8 +77,8 @@ function vlq(n) {
 function mappings(source, start, length, before) {
   let line = source.slice(0, start).split('\n').length - 1
   let column = start - (source.lastIndexOf('\n', start - 1) + 1)
-  // Each field is relative to the one before it: the generated column within
-  // its line, the original line and column across the whole map
+  // Each field is relative to the previous one: the generated column within
+  // its line, and the original line and column across the whole map.
   let lastLine = 0
   let lastColumn = 0
   const lines = source.slice(start, start + length).split('\n')
@@ -104,14 +105,15 @@ function mappings(source, start, length, before) {
   return ';'.repeat(before) + out.join(';')
 }
 
-// Elements whose content is text to their own end tag, however much it looks
-// like markup: inside a template, a `</template>` in one does not end it
+// Elements whose content is raw text up to their own end tag, even if it
+// looks like markup. Inside a template, a `</template>` in one of these
+// doesn't end the template.
 const RAW = new Set(['script', 'style', 'textarea', 'title'])
 
-// A tag's name where one starts at `<`, and whether it is an end tag
+// Matches a tag's name at a `<`, and whether it's an end tag.
 const TAG = /<(\/?)([a-zA-Z][^\s/>]*)/y
 
-/** Line and column, from 1, of an index. @param {string} source @param {number} at */
+/** Return the line and column of an index, counting from 1. @param {string} source @param {number} at */
 function where(source, at) {
   const before = source.slice(0, at).split('\n')
   return `${before.length}:${before[before.length - 1].length + 1}`
@@ -125,8 +127,8 @@ function tagAt(source, at) {
 }
 
 /**
- * The index after the `>` that ends the tag at `at`: a quoted attribute value
- * is read whole, so `title="a>b"` does not end it.
+ * Return the index after the `>` that ends the tag at `at`. Quoted attribute
+ * values are skipped whole, so `title="a>b"` doesn't end the tag.
  *
  * @param {string} source
  * @param {number} at
@@ -147,7 +149,7 @@ function tagEnd(source, at, filename) {
   throw new Error(`${filename}:${where(source, at)}: a tag is not closed`)
 }
 
-/** The index after the comment at `at`. @param {string} source @param {number} at @param {string} filename */
+/** Return the index after the comment at `at`. @param {string} source @param {number} at @param {string} filename */
 function commentEnd(source, at, filename) {
   const end = source.indexOf('-->', at + 4)
   if (end < 0) {
@@ -157,8 +159,8 @@ function commentEnd(source, at, filename) {
 }
 
 /**
- * Where the end tag of a raw text element starts, from `from`: its first
- * `</name`, as HTML has it, whatever comes between.
+ * Return where a raw text element's end tag starts, searching from `from`.
+ * As in HTML, it's the first `</name`, whatever comes before it.
  *
  * @param {string} source
  * @param {number} from
@@ -178,9 +180,10 @@ function rawClose(source, from, name, filename) {
 }
 
 /**
- * Where the `</template>` that closes a template starts, from its content's
- * start: one inside it opens another that must close first, and a comment, or
- * a raw text element's content, is passed over whole, whatever it mentions.
+ * Return where the `</template>` that closes a template starts, searching
+ * from the start of its content. A nested `<template>` must close first.
+ * Comments and raw text element content are skipped whole, whatever they
+ * contain.
  *
  * @param {string} source
  * @param {number} from
@@ -217,10 +220,10 @@ function templateClose(source, from, filename) {
 }
 
 /**
- * A `.sfc.html`'s two parts, as HTML reads them: at the top level, a
- * `<template>` and a `<script>`, each at most once, and comments; anything
- * else there is an error, rather than passed over. Each part is where its
- * content starts and ends.
+ * Find a `.sfc.html` file's two parts, the way HTML reads them. The top level
+ * can have a `<template>` and a `<script>`, each at most once, and comments.
+ * Anything else there is an error, rather than being ignored. Each part is
+ * given as where its content starts and ends.
  *
  * @param {string} source
  * @param {string} filename
@@ -264,10 +267,11 @@ function parts(source, filename) {
 }
 
 /**
- * A `.sfc.html` as the TypeScript module it stands for, and where its script
- * came from: `start` and `length` in the source, and the `lines` of generated
- * header before it. The plugin makes its source map from these, and the type
- * checker puts errors back in place with them.
+ * Turn a `.sfc.html` file into the TypeScript module it stands for, and say
+ * where its script came from: `start` and `length` in the source, and the
+ * number of generated header `lines` before it. The plugin makes its source
+ * map from these, and the type checker uses them to report errors in the
+ * right place.
  *
  * @param {string} source
  * @param {string} filename
@@ -298,7 +302,8 @@ export function parseSfc(source, filename) {
 }
 
 /**
- * A `.sfc.html` as the TypeScript module it stands for, with its source map.
+ * Turn a `.sfc.html` file into the TypeScript module it stands for, with its
+ * source map.
  *
  * @param {string} source
  * @param {string} filename
@@ -308,7 +313,7 @@ export function compileSfc(source, filename) {
   const { code, script } = parseSfc(source, filename)
   return {
     code,
-    // With no script, nothing maps; the map still says whose module it is
+    // With no script, nothing maps, but the map still names the source file.
     map: {
       version: 3,
       sources: [filename],
@@ -336,8 +341,8 @@ export function sfcPlugin() {
 
     async resolveId(source, importer, options) {
       if (!source.endsWith(SUFFIX)) return null
-      // Vite's dependency scan reads what it resolves from disk itself,
-      // plugins' load aside, so it is left the file as it is on disk
+      // Vite's dependency scan reads resolved files from disk itself,
+      // ignoring plugins' load hooks, so give it the file as it is on disk.
       if (/** @type {{ scan?: boolean }} */ (options).scan) return null
       const resolved = await this.resolve(source, importer, { skipSelf: true })
       return resolved ? resolved.id + QUERY : null

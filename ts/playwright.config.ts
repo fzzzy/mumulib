@@ -11,12 +11,13 @@ import { defineConfig, devices } from '@playwright/test'
 /**
  * See https://playwright.dev/docs/test-configuration.
  */
-// The notes example, py/fixtures/notes.py, a Vite page: once in development,
-// from the pages' Vite dev server on 5757, and once in production, built
+// The notes example, py/fixtures/notes.py, a Vite page. It runs once in
+// development, from the pages' Vite dev server on 5757, and once in
+// production, built.
 const NOTES_DEVELOPMENT_PORT = '5762'
 const NOTES_PRODUCTION_PORT = '5763'
-// The live example, py/fixtures/live.py: one server for each browser, since
-// a change to its one page is heard by every page open
+// The live example, py/fixtures/live.py. Each browser gets its own server,
+// because every open page sees a change to its one page.
 const LIVE_PORTS = {
   chromium: '5761',
   webkit: '5764',
@@ -30,13 +31,13 @@ const GREETING_PORTS = {
   production: { chromium: '5768', webkit: '5769' },
 }
 
-// A Python example in a directory of its own, emptied first: it keeps its
-// objects in var/data there, and each run starts from none
+// Run a Python example in its own directory, emptied first. It keeps its
+// objects in var/data there, and each run starts with none.
 const pythonExample = (name: string, directory: string, port: string) =>
   `rm -rf ../var/e2e/${directory} && mkdir -p ../var/e2e/${directory} && cd ../var/e2e/${directory} && uv run --project ../../../py --extra dev --locked uvicorn --app-dir ../../../py fixtures.${name}:app --host 127.0.0.1 --port ${port}`
 
 export default defineConfig({
-  // Each spec sits beside the module it tests
+  // Each spec is next to the module it tests.
   testDir: './src',
   /* Run tests in files in parallel */
   fullyParallel: true,
@@ -64,19 +65,19 @@ export default defineConfig({
       use: { ...devices['Desktop Chrome'] },
     },
 
-    // No firefox. Playwright 1.63.0 ships Firefox 155 as revision 1543,
-    // and that build cannot start on macOS 26: every launch dies with
-    // "Could not find profile folder." before any test runs. It is the
-    // build, not the install -- a forced re-download reproduces it, so
-    // does launching the binary by hand outside Playwright, and no
-    // profile path or MOZ_* variable makes any difference. Revision 1538,
-    // which Playwright 1.62.1 ships, starts fine on the same machine with
-    // the same arguments.
+    // No Firefox. Playwright 1.63.0 ships Firefox 155 as revision 1543,
+    // and that build can't start on macOS 26: every launch fails with
+    // "Could not find profile folder." before any test runs. The build is
+    // the problem, not the install. A forced re-download reproduces it, so
+    // does launching the binary by hand outside Playwright, and no profile
+    // path or MOZ_* variable makes any difference. Revision 1538, which
+    // Playwright 1.62.1 ships, starts fine on the same machine with the
+    // same arguments.
     //
     // Linux is very likely unaffected, so CI was probably getting this
-    // coverage. It is dropped anyway rather than left red locally, where
-    // 12 permanent failures train you to ignore the result. Put the block
-    // back when a Playwright release ships a Firefox newer than 1543.
+    // coverage. It's dropped anyway rather than left failing locally,
+    // where 12 permanent failures train you to ignore the result. Put the
+    // block back when a Playwright release ships a Firefox newer than 1543.
     {
       name: 'webkit',
       use: { ...devices['Desktop Safari'] },
@@ -115,15 +116,15 @@ export default defineConfig({
       },
     },
     {
-      // The pages' Vite dev server, always on 5757, as make run starts it
+      // The pages' Vite dev server, always on 5757, as make run starts it.
       command: 'npx vite --config vite.pages.config.mts',
       url: 'http://127.0.0.1:5757/mumulib-vite/notes/index.html',
       reuseExistingServer: !process.env.CI,
       timeout: 120_000,
     },
     {
-      // The browser fixture: the library's build as Python serves it, which
-      // make dist copies into the package first
+      // The browser fixture: the library's build as Python serves it. make
+      // dist copies the build into the package first.
       command: pythonExample('browser', 'browser', '5765'),
       url: 'http://127.0.0.1:5765/',
       reuseExistingServer: !process.env.CI,
@@ -147,7 +148,7 @@ export default defineConfig({
       env: { MUMULIB_DEVELOPMENT: '1' },
     },
     {
-      // Built first: production serves the pages from ts/build/pages
+      // Build first, because production serves the pages from ts/build/pages.
       command: `npx vite build --config vite.pages.config.mts && ${pythonExample('notes', 'notes-production', NOTES_PRODUCTION_PORT)}`,
       url: `http://127.0.0.1:${NOTES_PRODUCTION_PORT}/notes.json`,
       reuseExistingServer: !process.env.CI,

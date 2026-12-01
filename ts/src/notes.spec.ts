@@ -1,12 +1,5 @@
 import { test, expect, type Locator, type Page } from './coverage.fixture'
 
-// The notes example, py/fixtures/notes.py: a Vite page, ts/pages/notes,
-// served by Python as Vite made it. Once in development, its TypeScript from
-// the pages' Vite dev server, and once in production, built and served by
-// Python under /mumulib-vite/ (playwright.config). Chromium and WebKit run at once
-// against each, so each adds, moves and removes notes of its own. The page
-// binds the notes and who is here with sync.bind, so every page open shows
-// each change, and each player.
 const MODES = {
   development: 'http://127.0.0.1:5762',
   production: 'http://127.0.0.1:5763',
@@ -15,11 +8,6 @@ const VITE = 'http://127.0.0.1:5757'
 
 type Note = { text: string; order: string }
 
-// One test at a time in each browser: every page open holds a change
-// stream, and a browser lets six connections at most reach one server --
-// WebKit, across all of Playwright's pages -- so more pages than that wait
-// on each other's streams for good. Chromium and WebKit still run at once,
-// against the same servers, so each is another player to the other
 test.describe.configure({ mode: 'default' })
 
 async function add(page: Page, text: string) {
@@ -28,9 +16,6 @@ async function add(page: Page, text: string) {
   await expect(page.locator('#notes')).toContainText(text)
 }
 
-// A row focused, as the keyboard is about to act on it: directly, rather
-// than clicked -- the other tests move and remove rows in the same list, and
-// a click can land on whichever row has just moved under it
 async function focus(page: Page, text: string) {
   await row(page, text).focus()
   await expect(row(page, text)).toBeFocused()
@@ -40,7 +25,6 @@ function row(page: Page, text: string) {
   return page.locator('#notes note-row', { hasText: text })
 }
 
-// The notes, as the server has them, by text
 async function kept(page: Page, server: string): Promise<Record<string, Note>> {
   const notes = (await (
     await page.request.get(`${server}/notes.json`)
@@ -50,17 +34,11 @@ async function kept(page: Page, server: string): Promise<Record<string, Note>> {
   )
 }
 
-// The texts shown, in order, of those named
 async function shown(page: Page, texts: string[]): Promise<string[]> {
   const all = await page.locator('#notes note-row .text').allTextContents()
   return all.filter((text) => texts.includes(text))
 }
 
-// Drag one element onto another, as a mouse would: pressed, moved in steps,
-// let go. The other tests move rows in the same list, and one can move
-// under the pointer as it is pressed: a row grabbed that is not the one
-// meant is put back where it was -- let go where it started, it goes
-// nowhere, and nothing is written -- and the drag tried again
 async function dragTo(page: Page, from: Locator, to: Locator, above = false) {
   for (let attempt = 0; attempt < 5; attempt++) {
     await from.scrollIntoViewIfNeeded()
@@ -106,9 +84,7 @@ for (const [mode, server] of Object.entries(MODES)) {
       )
       const text = `Added in ${info.project.name} at ${Date.now()}`
       await add(page, text)
-      // Kept: the Persist's file has it
       expect((await kept(page, server))[text]).toBeDefined()
-      // A click focuses a note -- the first, which no test moves
       await row(page, 'Write the Vite example').click()
       await expect(row(page, 'Write the Vite example')).toBeFocused()
     })
@@ -141,8 +117,6 @@ for (const [mode, server] of Object.entries(MODES)) {
       await add(page, a)
       await add(page, b)
       const before = await kept(page, server)
-      // Up past A: other tests add notes at the end as this one runs, and
-      // one may be between them
       await focus(page, b)
       await expect
         .poll(async () => {
@@ -152,21 +126,16 @@ for (const [mode, server] of Object.entries(MODES)) {
           return shown(page, [a, b])
         })
         .toEqual([b, a])
-      // Still focused, and only b's order changed
       await expect(row(page, b)).toBeFocused()
       const after = await kept(page, server)
       expect(after[a]).toEqual(before[a])
       expect(after[b]!.order < after[a]!.order).toBe(true)
-      // ↓ moves the focus to the note below: A, or another test's note
-      // moved between them a moment ago
       await page.keyboard.press('ArrowDown')
       await expect(row(page, b)).not.toBeFocused()
       await expect(page.locator('note-row:focus')).toHaveCount(1)
-      // And Delete removes what it is on
       await focus(page, a)
       await page.keyboard.press('Delete')
       await expect(row(page, a)).toHaveCount(0)
-      // The focus on the note after it: another test's, as like as not
       await expect(page.locator('note-row:focus')).toHaveCount(1)
     })
 
@@ -204,15 +173,12 @@ for (const [mode, server] of Object.entries(MODES)) {
       const text = `Watched in ${info.project.name} at ${Date.now()}`
       await add(writer, text)
       await expect(watcher.locator('#notes')).toContainText(text)
-      // The writer is in the watcher's key, by the name it gave itself
       const name = (await writer
         .locator('#players .you')
         .textContent())!.replace(' (you)', '')
       await expect(watcher.locator('#players')).toContainText(name)
-      // At the note it focuses: outlined there, on the watcher's page
       await focus(writer, text)
       await expect(row(watcher, text)).toHaveAttribute('style', /box-shadow/)
-      // Removed from the watcher, the writer sees it go
       await focus(watcher, text)
       await watcher.keyboard.press('Delete')
       await expect(writer.locator('#notes')).not.toContainText(text)
@@ -220,9 +186,6 @@ for (const [mode, server] of Object.entries(MODES)) {
         () => (window as Window & { kept?: boolean }).kept,
       )
       expect(kept, 'the watcher never reloaded').toBe(true)
-      // And gone elsewhere, the writer is gone from the key: its page said
-      // so as it went. (Closing it would too, in a browser, but Playwright's
-      // Chromium does not send a closing page's keepalive requests.)
       await writer.goto('about:blank')
       await expect(watcher.locator('#players')).not.toContainText(name)
       await writer.close()
@@ -246,7 +209,6 @@ for (const [mode, server] of Object.entries(MODES)) {
           headers: { 'content-type': 'application/json' },
         })
 
-      // Theirs: the field locked, shaken, and theirs kept
       await focus(page, text)
       await page.keyboard.press('Enter')
       await page.locator('note-row .edit:visible').fill('mine, 1')
@@ -259,7 +221,6 @@ for (const [mode, server] of Object.entries(MODES)) {
         `theirs 1 ${text}`,
       )
 
-      // Mine: what was typed, kept over theirs
       await focus(page, `theirs 1 ${text}`)
       await page.keyboard.press('Enter')
       await page.locator('note-row .edit:visible').fill(`mine ${text}`)
@@ -283,13 +244,10 @@ test("in development the TypeScript, and hot reloading, are Vite's, through Pyth
   await page.goto(`${MODES.development}/`)
   await expect(page.locator('body[data-loaded]')).toBeAttached()
   expect(page.url()).toBe(`${MODES.development}/`)
-  // Vite's modules, asked of the page's own server, which passes them on:
-  // one origin, and Vite reached by nothing else
   const own = `${MODES.development}/mumulib-vite/`
   expect(scripts).toContain(`${own}notes/main.ts`)
   expect(scripts.every((url) => url.startsWith(own))).toBe(true)
   expect(scripts.some((url) => url.startsWith(VITE))).toBe(false)
-  // And hot reloading, its websocket too, which Vite answers through it
   await expect
     .poll(() => sockets)
     .toContainEqual(
@@ -308,9 +266,6 @@ test("in production it is all Python's, built, and cached", async ({
   page.on('websocket', (socket) => sockets.push(socket.url()))
   await page.goto(`${MODES.production}/`)
   await expect(page.locator('body[data-loaded]')).toBeAttached()
-  // The page loads its own built scripts: its entry, and any chunks it
-  // shares with other pages. The build leaves the library out, so the page
-  // loads it from the server's copy, through the page's import map.
   const own = scripts.filter((url) =>
     /^http:\/\/127\.0\.0\.1:5763\/mumulib-vite\/assets\/.+\.js$/.test(url),
   )
@@ -322,7 +277,6 @@ test("in production it is all Python's, built, and cached", async ({
     expect(url.startsWith(library), url).toBe(true)
   }
   expect(sockets).toEqual([])
-  // Each cached by its file: asked again, only whether it changed
   for (const url of [entry!, `${library}mumulib.mjs`]) {
     const first = await page.request.get(url)
     const etag = first.headers()['etag']

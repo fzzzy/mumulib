@@ -9,5 +9,5 @@ var
 # Generated from .sfc.html components
 **/*.sfc.html.d.ts
 package-lock.json
-# Fixtures whose exact layout the tests assert
+# Fixtures whose exact layout the tests check
 src/vite/test_fixtures

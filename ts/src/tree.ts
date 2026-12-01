@@ -1,5 +1,5 @@
-// The state tree itself, the state and dialog modules' own and nobody else's:
-// index.ts exports neither this module nor the tree. A page reads the state
-// as onstate gives it, as it changes, never by reaching in.
+// The state tree. Only the state and dialog modules use it, and index.ts
+// doesn't export it. Pages get the state from onstate as it changes, not by
+// reading the tree directly.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export const tree: { [key: string]: any } = {}

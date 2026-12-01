@@ -1,5 +1,5 @@
-// Whether state.debug() has been turned on, which the state and dialog
-// modules both ask. Neither index.ts nor anything else exports it.
+// Whether debugging is on, as set by state.debug(). The state and dialog
+// modules both check it. index.ts doesn't export it.
 
 let on = false
 
@@ -11,7 +11,7 @@ function debugging(): boolean {
   return on
 }
 
-// A line in the console, only in debug: a page's console is its own
+// Log to the console, but only while debugging is on.
 function log(...args: unknown[]) {
   if (on) {
     console.log(...args)

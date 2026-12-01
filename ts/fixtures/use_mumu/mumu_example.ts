@@ -1,9 +1,3 @@
-/**
- * Mumu components: each .sfc.html is a plain class that reads its state and
- * emits events, and mumuElement makes the element that stands in front of it.
- * The page owns the state: it sets the elements' properties, and changes
- * them when a component asks.
- */
 import { App, Mumu, mountApp, mumuElement, mumuView } from 'mumulib'
 import Opener from './opener.sfc.html'
 import Light from './light.sfc.html'
@@ -28,5 +22,4 @@ opener.addEventListener('toggle', () => {
   lights.connected = opener.open
 })
 
-// For the tests, which define components of their own.
 Object.assign(window, { mumu: { App, Mumu, mountApp, mumuElement, mumuView } })

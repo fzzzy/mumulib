@@ -2,7 +2,6 @@ import { test, expect } from './coverage.fixture'
 
 test.describe('Mumulib PatSlot Tests', () => {
   test.beforeEach(async ({ page }) => {
-    // Ensure we have a clean state before each test
     await page.goto('about:blank')
   })
 
@@ -11,7 +10,6 @@ test.describe('Mumulib PatSlot Tests', () => {
 
     await page.waitForSelector('dl[data-pat="person"]')
 
-    // Check first person
     const firstPerson = await page.$eval(
       'dl[data-pat="person"]:first-child',
       (el) => ({
@@ -23,7 +21,6 @@ test.describe('Mumulib PatSlot Tests', () => {
     expect(firstPerson.name).toBe('John Smith')
     expect(firstPerson.age).toBe('42')
 
-    // Check second person
     const secondPerson = await page.$eval(
       'dl[data-pat="person"]:nth-child(2)',
       (el) => ({
@@ -62,7 +59,6 @@ test.describe('Mumulib PatSlot Tests', () => {
 
     expect(fillContent).toBe('now been filled.')
 
-    // fill: several slots of one element, by name
     await expect(page.locator('#fill-many [data-slot="first"]')).toHaveText(
       'one',
     )
@@ -105,7 +101,6 @@ test.describe('Mumulib PatSlot Tests', () => {
 
     await page.waitForSelector('ol[data-slot="towns"]')
 
-    // Check first town
     const firstTown = await page.$eval(
       'li[data-pat="town"]:first-child',
       (el) => ({
@@ -129,7 +124,6 @@ test.describe('Mumulib PatSlot Tests', () => {
     expect(firstTown.firstPerson.name).toBe('Joe Smith')
     expect(firstTown.firstPerson.age).toBe('67')
 
-    // Check footer
     const footer = await page.$eval('[data-slot="footer"]', (el) =>
       el.textContent?.trim(),
     )
@@ -143,7 +137,6 @@ test.describe('Mumulib PatSlot Tests', () => {
 
     await page.waitForTimeout(1000)
 
-    // Check that we have two span elements with the expected text
     const spans = await page.$$eval('span[data-slot="hello"]', (elements) =>
       elements.map((el) => el.textContent?.trim()),
     )
@@ -179,7 +172,6 @@ test.describe('Mumulib PatSlot Tests', () => {
     await page.goto('fixtures/use_patslot_shapes/')
     await expect(page.locator('body')).toHaveAttribute('data-filled', 'yes')
 
-    // One element: a clone in each slot of the name, named as the slot
     await expect(page.locator('#element > *')).toHaveCount(2)
     await expect(page.locator('#element span[data-slot="badge"]')).toHaveText([
       'new',
@@ -187,8 +179,6 @@ test.describe('Mumulib PatSlot Tests', () => {
     ])
     await expect(page.locator('#promised')).toHaveText('kept')
 
-    // A generator, and an async one: what was in each slot is gone, both
-    // slots of the name are filled, and each generator was run through once
     for (const [id, filled] of [
       ['#sync', ['onetwo', 'onetwo']],
       ['#async', ['threefour', 'threefour']],
@@ -198,7 +188,6 @@ test.describe('Mumulib PatSlot Tests', () => {
     }
     await expect(page.locator('body')).toHaveAttribute('data-generated', '1 1')
 
-    // Appended after what is there: an element, text, and an array's parts
     await expect(page.locator('#appended [data-slot="items"] li')).toHaveText([
       'first',
       'second',
@@ -210,20 +199,15 @@ test.describe('Mumulib PatSlot Tests', () => {
       /^\s*first\s*secondthird$/,
     )
 
-    // An array, a generator and an async one, each as one attribute
     const attrs = page.locator('#attrs')
     await expect(attrs).toHaveAttribute('title', 'abc')
     await expect(attrs).toHaveAttribute('data-sync', 'xy')
     await expect(attrs).toHaveAttribute('data-async', 'pq')
-    // A promise in an array, and an array from a generator
     await expect(attrs).toHaveAttribute('data-nested', 'xyz1')
 
-    // An array of generators, one yielding an array with a promise in it
     await expect(page.locator('#nested')).toHaveText('abcde5')
     await expect(page.locator('#nested li[data-slot="label"]')).toHaveText('e')
 
-    // One generator, whatever takes it: a slot and attributes, or several
-    // attributes alone
     await expect(page.locator('#shared p')).toHaveText('redgreen')
     for (const selector of ['#shared p', '#shared b', '#attributes > *']) {
       for (const tagged of await page.locator(selector).all()) {
@@ -237,8 +221,6 @@ test.describe('Mumulib PatSlot Tests', () => {
       )
     }
 
-    // A pattern that is not there, and an element for an attribute, however
-    // it comes: as itself, from a generator, or from an async one
     await expect(page.locator('#errors li')).toHaveText([
       'No pat named nowhere',
       "Can't set attr to Element",

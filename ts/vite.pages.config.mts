@@ -8,20 +8,21 @@ import {
 import { sfcPlugin } from './src/vite/sfc.mjs'
 import { pageEntries } from './scripts/page-entries.mjs'
 
-// The pages mumulib's Python server serves: each index.html under pages/,
-// at any depth, is an entry, a Page("notes/index.html") or
+// The pages that mumulib's Python server serves. Each index.html under
+// pages/, at any depth, is an entry, such as Page("notes/index.html") or
 // Page("notes/settings/index.html") in Python. Everything is under
-// /mumulib-vite/, Vite's base, which Python keeps for it.
+// /mumulib-vite/, Vite's base, which Python reserves for it.
 //
-// `vite --config vite.pages.config.mts` is the dev server, always on 5757,
-// on this machine alone: with MUMULIB_DEVELOPMENT=1, Python asks it for each
-// page and passes everything under /mumulib-vite/ on to it -- modules, and
-// the hot reloading websocket -- so a page has one origin, Python's, and
-// reaches Vite over whatever Python speaks: HTTP/2, over TLS.
-// `vite build --config vite.pages.config.mts` bundles and code-splits them
-// into build/pages, which Python serves under /mumulib-vite/ in production.
+// `vite --config vite.pages.config.mts` is the dev server, always on port
+// 5757, and only on this machine. With MUMULIB_DEVELOPMENT=1, Python asks it
+// for each page, and proxies everything under /mumulib-vite/ to it,
+// including modules and the hot reload websocket. So a page has one origin,
+// Python's, and reaches Vite over whatever protocol Python uses, such as
+// HTTP/2 over TLS. `vite build --config vite.pages.config.mts` bundles and
+// code-splits the pages into build/pages, which Python serves under
+// /mumulib-vite/ in production.
 //
-// The library's own fixtures, and its build, are vite.config.mts's.
+// The library's own fixtures and build use vite.config.mts.
 const root = resolve(import.meta.dirname, 'pages')
 const PORT = 5757
 
@@ -31,12 +32,14 @@ export default defineConfig({
   root,
   base: '/mumulib-vite/',
   appType: 'mpa',
-  // A cache of its own: sharing node_modules/.vite with vite.config.mts's
-  // server, each would re-optimize the other's dependencies out from under it
+  // Use a separate cache. If this server shared node_modules/.vite with
+  // vite.config.mts's server, each would re-optimize the other's
+  // dependencies out from under it.
   cacheDir: resolve(import.meta.dirname, 'node_modules/.vite-pages'),
   plugins: [sfcPlugin(), rootRelativePlugin(), serverLibraryPlugin()],
   resolve: {
-    // mumulib, and each of its parts, `mumulib/mumu`, from source
+    // Resolve mumulib, and each of its parts such as `mumulib/mumu`, from
+    // source.
     alias: [
       {
         find: /^mumulib$/,
@@ -52,7 +55,7 @@ export default defineConfig({
     host: '127.0.0.1',
     port: PORT,
     strictPort: true,
-    // As vite.config.mts's: the page's console in the server's output
+    // As in vite.config.mts, copy the page's console to the server's output.
     forwardConsole: {
       unhandledErrors: true,
       logLevels: ['error', 'warn', 'info', 'log', 'debug'],

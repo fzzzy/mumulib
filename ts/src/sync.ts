@@ -1,23 +1,23 @@
 /**
  * Sync
  *
- * A path in the state tree bound to a URL on mumulib's Python server, and
- * kept the same as it: design/state-sync.md, part one.
+ * Binds a path in the state tree to a URL on mumulib's Python server, and
+ * keeps the two the same. See design/state-sync.md, part one.
  *
  * Functions:
  * - bind(path: string, url: string, options?: { exact?: boolean })
- *   Fetches <url>.json -- a resource's state, or a persist's document --
- *   puts it at path with state.set_path, and fetches it again whenever the
- *   change stream, /mumulib/changes.sse, announces url, or a URL inside it
- *   -- /presence/p7 for /presence: a change inside what was fetched is a
- *   change of it. With exact, url alone. Compared as paths on this origin,
- *   without an extension, a query or a fragment, a trailing slash kept.
- *   Resolves once the first fetch is in place.
+ *   Fetches <url>.json, which is a resource's state or a persist's document,
+ *   and puts it at path with state.set_path. Fetches it again whenever the
+ *   change stream, /mumulib/changes.sse, announces url or a URL inside it.
+ *   For example, a change to /presence/p7 is a change to /presence. With
+ *   exact, only url itself counts. URLs are compared as paths on this
+ *   origin, without the extension, query, or fragment, but a trailing slash
+ *   is kept. Resolves once the first fetch is in place.
  *
- * The client never changes a bound path itself. It writes with a PUT or a
- * DELETE, or a request a resource's handler answers, and its own change
- * comes back as anyone's does: announced, fetched, put in place. A page has
- * one change stream, opened by its first bind.
+ * The client never changes a bound path itself. It writes with a PUT, a
+ * DELETE, or a request that a resource's handler answers. Its own change
+ * comes back like anyone else's: announced, fetched, and put in place. A
+ * page has one change stream, which its first bind opens.
  */
 
 import { source, type Source } from './events.js'
@@ -28,22 +28,22 @@ const CHANGES = '/mumulib/changes.sse'
 type Binding = { path: string; url: string; exact: boolean; fetches: number }
 
 type BindOptions = {
-  // Fetched again for url's own announcements alone, not those inside it
+  // Fetch again only when url itself is announced, not a URL inside it.
   exact?: boolean
 }
 
 const bindings: Binding[] = []
 let stream: Source | undefined
 
-// Whether an announcement, as watched makes it, is a change of a binding:
-// its URL, or one inside it -- /presence/p7, /presence/ for /presence, and
-// not /presences
+// Whether an announced URL, normalized by watched, changes a binding. It does
+// if it's the binding's URL or a URL inside it. For /presence, that includes
+// /presence/p7 and /presence/, but not /presences.
 function changes(binding: Binding, changed: string): boolean {
   if (changed === binding.url) return true
   return !binding.exact && changed.startsWith(`${binding.url}/`)
 }
 
-// A URL as the change stream compares them
+// Normalize a URL the way the change stream compares them.
 function watched(url: string): string {
   const path = new URL(url, location.href).pathname
   if (path.endsWith('/')) return path
@@ -53,8 +53,8 @@ function watched(url: string): string {
 }
 
 async function refresh(binding: Binding): Promise<void> {
-  // Each fetch numbered: one overtaken by a later fetch is dropped, so an
-  // older state never lands after a newer one
+  // Number each fetch, and drop a fetch that a later one overtook, so older
+  // state never replaces newer state.
   const fetch_number = ++binding.fetches
   const response = await fetch(`${binding.url}.json`)
   if (!response.ok) {
@@ -67,7 +67,7 @@ async function refresh(binding: Binding): Promise<void> {
 }
 
 function listen(): void {
-  // Over the page's one stream, the hub's, with whatever else it hears
+  // Listen on the page's one shared stream, which other code may use too.
   stream = source(CHANGES)
   stream.onmessage = (event: MessageEvent<string>) => {
     const changed = watched(JSON.parse(event.data) as string)

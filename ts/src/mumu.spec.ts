@@ -1,8 +1,5 @@
 import { test, expect } from './coverage.fixture'
 
-// The components are fixtures/use_mumu's. Each test makes its own elements
-// on that page, sets their state as an owner would, and reads what shows.
-
 test.describe('Mumulib Mumu components', () => {
   test.beforeEach(async ({ page }) => {
     await page.goto('fixtures/use_mumu/')
@@ -19,7 +16,6 @@ test.describe('Mumulib Mumu components', () => {
     await button.click()
     await expect(button).toHaveText('Close')
     await expect(button).toHaveClass('open')
-    // A boolean adds or removes the attribute it fills.
     await expect(panel).toBeVisible()
 
     await button.click()
@@ -30,12 +26,10 @@ test.describe('Mumulib Mumu components', () => {
   test('a component hands state to the components inside it', async ({
     page,
   }) => {
-    // data-prop, on one element and on each row of a list.
     await expect(page.locator('my-lights .main .light')).toHaveText('○')
     await expect(
       page.locator('my-lights [data-pat="foreach"] .light'),
     ).toHaveText(['●', '○', '●'])
-    // The opener's toggle turns the main light on, through the page's state.
     await page.locator('my-opener button').click()
     await expect(page.locator('my-lights .main .light')).toHaveText('●')
   })
@@ -54,7 +48,6 @@ test.describe('Mumulib Mumu components', () => {
         mumuElement(
           class Hearing extends Mumu<object> {
             static template = template
-            // focus does not bubble: heard all the same.
             onFocus(): void {
               heard.push('focus')
             }
@@ -153,8 +146,6 @@ test.describe('Mumulib Mumu components', () => {
         '<div data-slot="row"><template data-pat="foreach">' +
         '<my-light data-prop="connected=on"></my-light>' +
         '</template><p>Loading</p></div>' +
-        // A data-prop of the component's own, beside the rows: setting it
-        // passes the rows' by.
         '<my-light class="own" data-prop="connected=lit"></my-light>'
       document.body.append(root)
       const before = root.querySelectorAll('[data-slot] my-light').length
@@ -177,7 +168,6 @@ test.describe('Mumulib Mumu components', () => {
         faces: lights.map(
           (l) => l.shadowRoot!.querySelector('.light')!.textContent,
         ),
-        // The template, and the sample content beside it, are replaced.
         left: root.querySelectorAll('template, p').length,
       }
     })
@@ -197,7 +187,6 @@ test.describe('Mumulib Mumu components', () => {
         ...el.shadowRoot!.querySelectorAll(sel),
       ]
 
-      // By position: lines that only grow.
       const lines = document.createElement('my-lines') as Props
       document.body.append(lines)
       lines.lines = ['one', 'two']
@@ -211,7 +200,6 @@ test.describe('Mumulib Mumu components', () => {
       await settle()
       const changed = rows(lines, '.line')
 
-      // By key: the oldest message leaves from the top.
       const chat = document.createElement('my-messages') as Props
       document.body.append(chat)
       chat.messages = [
@@ -247,8 +235,6 @@ test.describe('Mumulib Mumu components', () => {
   })
 
   test('a row moved keeps the focus it had', async ({ page }) => {
-    // Another's change reorders the list while the reader is on a row: the
-    // row moves, and the reader is still on it, where they were typing
     const kept = await page.evaluate(async () => {
       const settle = () => new Promise((r) => setTimeout(r, 50))
       const chat = document.createElement('my-messages') as HTMLElement &
@@ -265,7 +251,6 @@ test.describe('Mumulib Mumu components', () => {
       c.tabIndex = -1
       c.focus()
       const before = root.activeElement === c
-      // c to the top: it has to move
       chat.messages = [
         { id: 3, text: 'c' },
         { id: 1, text: 'a' },
@@ -306,7 +291,6 @@ test.describe('Mumulib Mumu components', () => {
       watch.disconnect()
       return [...new Set(changes)]
     })
-    // The tooltip, and not the face, which did not change.
     expect(written).toEqual(['title'])
   })
 
@@ -315,7 +299,6 @@ test.describe('Mumulib Mumu components', () => {
       const light = document.createElement('my-light') as HTMLElement &
         Record<string, unknown>
       document.body.append(light)
-      // Count renders by the getter each one reads.
       let count = 0
       const delegate = light.delegate as object
       const face = Object.getOwnPropertyDescriptor(
@@ -337,8 +320,6 @@ test.describe('Mumulib Mumu components', () => {
   })
 
   test('properties set together all show', async ({ page }) => {
-    // The first render's fill, still under way, does not land over the
-    // second's.
     const shown = await page.evaluate(async () => {
       const room = document.createElement('my-room') as HTMLElement &
         Record<string, unknown>
@@ -432,7 +413,6 @@ test.describe('Mumulib Mumu components', () => {
             },
           ),
         ),
-        // Not a component: an element class already, given back as it is.
         error(() => {
           if (mumuElement(HTMLElement) !== HTMLElement)
             throw new Error('changed')

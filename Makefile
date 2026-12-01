@@ -3,54 +3,54 @@
 	node_modules browsers run stop tail dev server server-exists declarations clean tags \
 	pages production certs
 
-# The fixtures' dev server: Vite reads the same default, 5750, in
-# ts/vite.config.mts
+# The fixtures' dev server. ts/vite.config.mts has the same default, 5750.
 PORT := 5750
-# The dev server of the pages Python serves, ts/pages: always on this port,
-# on this machine alone -- Python passes /mumulib-vite/ on to it
+# The dev server for the pages Python serves, ts/pages. It's always on this
+# port, and only on this machine. Python proxies /mumulib-vite/ to it.
 PAGES_PORT := 5757
 LOG := $(CURDIR)/var/log
 
-# make run and make server run one of py/fixtures.
+# make run and make server run one of the examples in py/fixtures.
 
-# SERVER=<name> for another than hello
+# Set SERVER=<name> to run one other than hello.
 SERVER ?= hello
 SERVER_PORT ?= 5758
-# And, given a certificate, HTTPS, which browsers speak HTTP/2 over: every
-# request and stream of a page, and of every tab, on one connection. Over
-# HTTP/1.1 a browser opens six to a server at most, and each page holding a
-# change stream open keeps one for good
+# HTTPS, if there's a certificate. Browsers only use HTTP/2 over HTTPS, and
+# HTTP/2 carries every request and stream of every tab on one connection.
+# Over HTTP/1.1 a browser opens at most six connections to a server, and
+# each page with a change stream open uses one up for good.
 SERVER_HTTPS_PORT ?= 5759
 CERT := var/certs/dev.pem
 CERT_KEY := var/certs/dev-key.pem
-# Where the server listens: plain HTTP, and HTTPS if there is a certificate.
-# With one, --bind is the HTTPS and --insecure-bind the plain; without, the
-# plain is --bind -- given only --insecure-bind, Hypercorn binds its own
-# default too, 127.0.0.1:8000, as well
+# Where the server listens: plain HTTP, and HTTPS if there's a certificate.
+# With a certificate, --bind is HTTPS and --insecure-bind is plain HTTP.
+# Without one, plain HTTP is --bind, because given only --insecure-bind,
+# Hypercorn also binds its own default, 127.0.0.1:8000.
 BINDS = $(if $(wildcard $(CERT)),--insecure-bind 127.0.0.1:$(SERVER_PORT) \
 	--bind 127.0.0.1:$(SERVER_HTTPS_PORT) --certfile $(CERT) --keyfile $(CERT_KEY),\
 	--bind 127.0.0.1:$(SERVER_PORT))
 
 # The TypeScript library is in ts/ and the Python one in py/.
 
-# Every Python tool runs through uv from py/
-#  every npm script runs in ts/.
-# Given to every uv command: the dev extra, from the lock as it is
+# Every Python tool runs through uv from py/, and every npm script runs in
+# ts/.
+# Flags for every uv command: the dev extra, from the lock file unchanged.
 UV_FLAGS := --extra dev --locked
 UV := uv run --directory py $(UV_FLAGS)
-# A Python example's server is the exception: it runs from the root, so the
-# data it keeps, var/data, is beside var/log -- still reading py/'s project
-# and importing from py/. Hypercorn, for HTTP/2, as mumulib.serve runs it;
-# mumulib itself needs no particular ASGI server
+# A Python example's server is the exception. It runs from the root, so its
+# data, var/data, is next to var/log, but it still uses py/'s project and
+# imports from py/. It runs Hypercorn, for HTTP/2, through mumulib.serve.
+# mumulib itself doesn't need any particular ASGI server.
 SERVE := uv run --project py $(UV_FLAGS) env PYTHONPATH=py python -m mumulib.serve
-# And restarted as py/ changes: by watchfiles, whose SIGINT reaches the app
-# -- one process, --workers 0 -- which ends its event streams on it, so the
-# server stops at once with pages open. Hypercorn's own --reload signals
-# nothing, and waits on them for as long as a tab is open
+# Restart the server when py/ changes, using watchfiles. Its SIGINT reaches
+# the app, which runs as one process with --workers 0, and the app ends its
+# event streams on SIGINT, so the server stops right away even with pages
+# open. Hypercorn's own --reload doesn't signal the app, and waits for the
+# streams for as long as a tab is open.
 RELOADING = uv run --project py $(UV_FLAGS) env PYTHONPATH=py \
 	watchfiles --filter python --sigint-timeout 5 \
 	"python -m mumulib.serve fixtures.$(SERVER):app --workers 0 $(BINDS) --graceful-timeout 1" py
-# Its pages from Vite's dev server, not from their build
+# Serve the example's pages from Vite's dev server, not from their build.
 DEVELOPMENT := MUMULIB_DEVELOPMENT=1
 NPM := cd ts && npm
 
@@ -79,22 +79,25 @@ test: py-test browser-test node-test
 py-test: python-sync
 	$(UV) pytest --cov=mumulib --cov-branch
 
-# Against Vite's dev server, instrumented; nyc then reports what ts/src/ ran
+# Run the browser tests against Vite's instrumented dev server, then report
+# ts/src/'s coverage with nyc.
 browser-test: node_modules browsers
 	$(NPM) run test:browser
 	$(NPM) run coverage
 
-# The package as published, installed and used from Node, with domino's DOM
+# Pack the package as it would be published, install it, and use it from
+# Node, with domino's DOM.
 node-test: dist
 	cd ts && node scripts/node-check.mjs
 
 
 build: python-sync dist pages
 
-# The npm package in ts/dist; and its browser build copied into the Python
+# Build the npm package in ts/dist. Copy its browser build into the Python
 # package, which serves it at /mumulib/browser/ and ships it in the wheel.
-# Its entry, index.mjs, is copied as mumulib.mjs: a file named index is
-# its directory's slash, never a name of its own. No module imports it.
+# The entry, index.mjs, is renamed mumulib.mjs, because a file named index
+# is served at its directory's slash, not under its own name. No module
+# imports it. Also copy the whole npm package into the Python package.
 dist: node_modules
 	$(NPM) run build
 	rm -rf py/mumulib/browser
@@ -109,9 +112,9 @@ python-sync:
 
 node_modules: ts/node_modules
 
-# The browsers the installed Playwright drives, chromium and webkit as
-# ts/playwright.config.ts names them: a version bump wants new builds, and
-# install fetches only those missing
+# Install the browsers the installed Playwright drives, chromium and webkit,
+# as ts/playwright.config.ts names them. A version bump needs new builds,
+# and install only fetches the ones that are missing.
 browsers: node_modules
 	cd ts && npx playwright install chromium webkit
 
@@ -120,13 +123,16 @@ ts/node_modules: ts/package.json ts/package-lock.json
 	touch ts/node_modules
 
 
-# The fixtures in the background: the TypeScript ones from Vite at
-# http://127.0.0.1:$(PORT)/, and a Python one (SERVER=<name>) from Hypercorn at
-# http://127.0.0.1:$(SERVER_PORT)/ in development -- and https on
-# $(SERVER_HTTPS_PORT), given a certificate: make certs -- with the pages it
-# serves from their own Vite on $(PAGES_PORT), through it; each reloading as its code changes and
-# logging to var/log. A service is whatever holds its port: run frees the
-# ports first, stop signals whatever holds them, and neither needs a pidfile.
+# Run the fixtures in the background:
+# - The TypeScript fixtures, from Vite at http://127.0.0.1:$(PORT)/.
+# - A Python example (SERVER=<name>), from Hypercorn in development at
+#   http://127.0.0.1:$(SERVER_PORT)/, and on https at $(SERVER_HTTPS_PORT) if
+#   there's a certificate (see make certs).
+# - The example's pages, from their own Vite on $(PAGES_PORT), through the
+#   Python server.
+# Each reloads when its code changes, and logs to var/log. A service is
+# whatever holds its port: run frees the ports first, stop signals whatever
+# holds them, and neither needs a pidfile.
 run: node_modules python-sync server-exists declarations
 	@mkdir -p "$(LOG)"
 	@$(MAKE) --no-print-directory stop > /dev/null
@@ -151,14 +157,15 @@ stop:
 	@$(call stop_port,$(SERVER_PORT),The Python server)
 	@$(call stop_port,$(SERVER_HTTPS_PORT),The Python server's HTTPS)
 
-# -F rather than -f: a log run truncates is followed from its new start
+# -F rather than -f, so a log that run truncates is followed from its new
+# start.
 tail:
 	@tail -F "$(LOG)/vite.log" "$(LOG)/vite-pages.log" "$(LOG)/server.log"
 
 dev: run tail
 
-# Waits up to ten seconds for $(1) to be listened on, else shows the end of
-# var/log/$(2).log and fails
+# Wait up to ten seconds for something to listen on port $(1). If nothing
+# does, show the end of var/log/$(2).log and fail.
 define wait_for_port
 for i in $$(seq 20); do \
 	lsof -ti tcp:$(1) -sTCP:LISTEN > /dev/null && exit 0; sleep 0.5; \
@@ -167,27 +174,30 @@ echo "Nothing is listening on port $(1); the end of $(LOG)/$(2).log:" >&2; \
 tail -20 "$(LOG)/$(2).log" >&2; exit 1
 endef
 
-# The processes holding port $(1): listening on it, or bound to it and not
-# listening -- as uvicorn's reloader is while the app it runs fails to
-# import, which a LISTEN-only search misses though nothing else can bind the
-# port. A connection, to or from the port, is someone else's: a browser's.
-# And the watchfiles a holder runs under, which would start it again as the
-# next change came: stopping the server is stopping it too
+# The processes holding port $(1): listening on it, or bound to it without
+# listening. uvicorn's reloader does the latter while its app fails to
+# import, which a LISTEN-only search misses, even though nothing else can
+# bind the port. A connection to or from the port belongs to someone else,
+# such as a browser. Also include the watchfiles process a holder runs
+# under, which would restart it on the next change. Stopping the server
+# means stopping that too.
 port_holders = lsof -nP -iTCP:$(1) -sTCP:LISTEN,CLOSED -Fpn \
 	| awk '/^p/ { pid = substr($$0, 2) } /^n/ && !/->/ { print pid }' | sort -u \
 	| while read pid; do echo $$pid; parent=$$(ps -o ppid= -p $$pid | tr -d ' '); \
 		ps -o command= -p $$parent 2> /dev/null | grep -q watchfiles && echo $$parent; done \
 	| sort -u
 
-# Succeeds if any of the processes $(1) is still running -- in a subshell,
-# so its exit is its own. kill -0 with them all fails as soon as one has
-# gone, which would say too early that all have.
+# Succeed if any of the processes $(1) is still running. It runs in a
+# subshell, so its exit doesn't exit the caller. kill -0 with all of them at
+# once fails as soon as one is gone, which would report too early that all
+# of them are.
 any_alive = ( for pid in $(1); do kill -0 $$pid 2> /dev/null && exit 0; done; exit 1 )
 
-# SIGTERM to every process holding $(1) -- uvicorn's reloader and its worker
-# both do -- then waits for those processes to be gone, not only the port: a
-# server waiting on open connections has closed its listening socket and is
-# still running. If any is left after five seconds, SIGKILL, saying so.
+# Send SIGTERM to every process holding port $(1), such as both uvicorn's
+# reloader and its worker. Then wait for those processes to exit, not just
+# for the port to be free: a server waiting on open connections has closed
+# its listening socket but is still running. If any are left after five
+# seconds, send SIGKILL, and say so.
 define stop_port
 pids=$$($(call port_holders,$(1))); \
 if [ -z "$$pids" ]; then echo "$(2) was not running (port $(1))."; exit 0; fi; \
@@ -206,27 +216,29 @@ echo "$(2) stopped (port $(1))."
 endef
 
 
-# Each example and page component's <name>.sfc.html.d.ts, so tsc and editors know its
-# class: written even if a component has a type error, which make check says
+# Write <name>.sfc.html.d.ts for each example and page component, so tsc and
+# editors know its class. They're written even if a component has a type
+# error, which make check reports.
 declarations: node_modules
 	-@cd ts && node src/vite/sfc-check.mjs --declarations fixtures pages > /dev/null
 
-# A Python example, in the foreground, reloading as its code changes; its
-# pages from their Vite dev server, which make run starts
+# Run a Python example in the foreground, reloading when its code changes.
+# Its pages come from their Vite dev server, which make run starts.
 server: python-sync server-exists
 	$(DEVELOPMENT) $(RELOADING)
 
-# The pages Python serves, bundled and code-split, into ts/build/pages
+# Bundle and code-split the pages Python serves into ts/build/pages.
 pages: node_modules
 	cd ts && npx vite build --config vite.pages.config.mts
 
-# A Python example in production, in the foreground: its pages built, served
-# by Python under /mumulib-vite/, and no Vite running
+# Run a Python example in production, in the foreground. Its pages are
+# built and served by Python under /mumulib-vite/, with no Vite running.
 production: python-sync server-exists dist pages
 	$(SERVE) fixtures.$(SERVER):app $(BINDS)
 
-# The certificate for HTTPS, made by mkcert -- whose root a machine trusts
-# once `mkcert -install` has run there -- for the names this one is reached by
+# Make the certificate for HTTPS with mkcert, for the names this machine is
+# reached by. A machine trusts mkcert's root once `mkcert -install` has run
+# there.
 certs:
 	@command -v mkcert > /dev/null || { echo "No mkcert: brew install mkcert, then mkcert -install"; exit 1; }
 	@mkdir -p var/certs
@@ -239,8 +251,9 @@ server-exists:
 		exit 1; }
 
 
-# Everything made rather than written: dependencies, builds, the tools'
-# caches, generated declarations, test results and Finder's .DS_Store files
+# Remove everything generated rather than written: dependencies, builds,
+# the tools' caches, generated declarations, test results, and Finder's
+# .DS_Store files.
 clean:
 	rm -rf var ts/node_modules ts/dist ts/build ts/.nyc_output ts/coverage-frontend \
 		ts/test-results ts/playwright-report \

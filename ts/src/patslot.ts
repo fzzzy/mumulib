@@ -1,26 +1,27 @@
 /**
  * Patslot
  *
- * This module provides functions and types for working with HTML templates.
+ * Fills HTML templates: patterns to clone, and slots to fill.
  *
  * Types:
- * - Pattern: A type representing a pattern that can be an HTMLElement, an array of patterns, a generator of patterns, a string, or a Promise for any of these.
+ * - Pattern: An HTMLElement, an array of patterns, a generator of patterns, a string, or a Promise of any of these.
  *
  * Functions:
  * - fill_body(slots: { [key: string]: Pattern }): void
- *   Fills the document body with the provided slots.
+ *   Fills the slots in the document body.
  *
  * - fill_slots(node: HTMLElement, slotname: string, pat: Pattern): void
- *   Fills the specified slots in the given node with the provided pattern.
+ *   Fills the slots with the given name in node with a pattern.
  *
  * - append_to_slots(node: HTMLElement, slotname: string, pat: Pattern): void
- *   Appends the specified pattern to the given slots in the node.
+ *   Appends a pattern to the slots with the given name in node.
  *
  * - clone_pat(patname: string, slots: { [key: string]: Pattern }): Promise<HTMLElement>
- *   Clones the specified pattern and fills its slots with the provided patterns, returning the cloned element.
+ *   Clones a pattern, fills its slots, and returns the clone.
  *
  * - template(url: string): Promise<Template>
- *   The template at url, another page whose patterns its clone_pat clones.
+ *   Returns the template at url: another page, whose patterns its clone_pat
+ *   clones.
  */
 
 import morphdom from 'morphdom'
@@ -29,8 +30,8 @@ const TEMPLATE = document.body.cloneNode(true) as HTMLElement
 
 type SyncPattern =
   | HTMLElement
-  // An array's elements may be promises too, as clone_pat's are: each is
-  // awaited as the slot is filled
+  // An array's elements can also be promises, like the ones clone_pat
+  // returns. Each is awaited when the slot is filled.
   | (
       | HTMLElement
       | Promise<HTMLElement | string>
@@ -45,12 +46,12 @@ type SyncPattern =
 
 type Pattern = Promise<SyncPattern> | SyncPattern
 
-// What a pattern comes to: elements and text
+// What a pattern resolves to: elements and text.
 type Part = Element | string
 
-// A pattern's parts in order, however deep: each promise awaited, and each
-// array or generator, of either kind, gone through in its place. What the
-// slots of a name took, its parts, is a pattern too
+// Yield a pattern's parts in order, however deeply nested. Promises are
+// awaited, and arrays and generators, sync or async, are expanded in place.
+// The parts that filled a slot also count as a pattern.
 async function* parts(pat: Pattern | Part | Part[]): AsyncGenerator<Part> {
   pat = await pat
   if (pat instanceof Element) {
@@ -67,18 +68,18 @@ async function* parts(pat: Pattern | Part | Part[]): AsyncGenerator<Part> {
   }
 }
 
-// The elements under node that have attribute as value, compared as text:
-// no selector is built from a name, so any name is found as it is written
+// The elements under node whose attribute equals value. It compares text
+// rather than building a selector, so any name is matched exactly as written.
 function having(node: Element, attribute: string, value: string): Element[] {
   return Array.from(node.querySelectorAll(`[${attribute}]`)).filter(
     (el) => el.getAttribute(attribute) === value,
   )
 }
 
-// An element's attribute slots, from its data-attr: "id=row_id,title=hint" is
-// [["id", "row_id"], ["title", "hint"]]. The one reading of data-attr, as
-// tags.attr_slots is Python's: a pair without both a name and a slot is no
-// slot, and only the first = divides one
+// Parse an element's data-attr into attribute slots: "id=row_id,title=hint"
+// gives [["id", "row_id"], ["title", "hint"]]. This is the only parser for
+// data-attr in TypeScript, as tags.attr_slots is in Python. A pair without
+// both a name and a slot is skipped, and only the first = splits a pair.
 function attr_slots(el: Element): [string, string][] {
   const slots: [string, string][] = []
   for (const pair of (el.getAttribute('data-attr') || '').split(',')) {
@@ -92,10 +93,11 @@ function attr_slots(el: Element): [string, string][] {
   return slots
 }
 
-// What a fill of node reaches, node first: the elements that match, but
-// nothing inside a pattern -- its prototype in the page, or a clone of one
-// already filled into a slot -- whose slots and attributes are its own; and,
-// given stop, nothing inside a match, whose content is being replaced
+// The elements a fill of node reaches, node first: the elements that match.
+// It doesn't look inside a pattern, whether that's its prototype in the page
+// or a clone already filled into a slot, because a pattern's slots and
+// attributes are its own. With stop, it doesn't look inside a match either,
+// because the match's content is being replaced.
 function reach(
   node: Element,
   matches: (el: Element) => boolean,
@@ -156,10 +158,10 @@ class Template {
 }
 
 /**
- * The template at url, another page's patterns to clone: a promise, so that
- * how it is had can change -- fetched before it resolves, say -- without
- * changing a caller. For now it resolves at once, and each clone_pat fetches
- * the page.
+ * Return the template at url, another page whose patterns can be cloned.
+ * It returns a promise so that how the template is loaded can change later,
+ * for example by fetching it before resolving, without changing callers. For
+ * now it resolves right away, and each clone_pat fetches the page.
  */
 async function template(url: string): Promise<Template> {
   return new Template(url)
@@ -197,9 +199,9 @@ async function _fill_or_append_slots(
   pat: Pattern,
   append: boolean,
 ) {
-  // Attributes, not dataset, which domino -- the DOM in Node -- lacks. A
-  // pattern's own data-slot is found, as a slot filled with an element takes
-  // the slot's name, but nothing inside it is
+  // Read attributes rather than dataset, which domino, the DOM in Node,
+  // doesn't have. A pattern's own data-slot is found, because a slot filled
+  // with an element gives it the slot's name, but nothing inside it is.
   const slots = reach(
     node,
     (el) => el.getAttribute('data-slot') === slotname,
@@ -252,8 +254,8 @@ async function _fill_or_append_slots(
       }
     }
   }
-  // A pattern's data-attr is its own, filled as it is cloned, not by a fill
-  // of what it was put in
+  // A pattern's data-attr belongs to the pattern. It's filled when the
+  // pattern is cloned, not when the element it was put in is filled.
   const attrslots = reach(
     node,
     (el) =>
@@ -262,9 +264,9 @@ async function _fill_or_append_slots(
     false,
   )
 
-  // One value for every attribute of the slot's name, made once: an iterator
-  // runs through once, so what the slots took of it, if they took any, is
-  // what the attributes take too
+  // Compute one value, once, for every attribute that uses this slot. An
+  // iterator can only be read once, so if the slots already read it, the
+  // attributes use what the slots got.
   let value: string | undefined
   for (const attrslot of attrslots) {
     for (const [attribute_name, attribute_slot] of attr_slots(attrslot)) {
@@ -278,8 +280,8 @@ async function _fill_or_append_slots(
   }
 }
 
-// A pattern as an attribute's value: its parts run together, and no element
-// anywhere in it
+// Turn a pattern into an attribute value by joining its parts. It must not
+// contain any elements.
 async function attribute_value(pat: Pattern | Part[]): Promise<string> {
   let value = ''
   for await (const p of parts(pat)) {
@@ -300,5 +302,5 @@ async function clone_pat(
 }
 
 export { clone_pat, fill, fill_slots, fill_body, append_to_slots, template }
-// The class is not exported, only its type: a template is had from template()
+// Only the type is exported, not the class. Get a template from template().
 export type { Pattern, Template }

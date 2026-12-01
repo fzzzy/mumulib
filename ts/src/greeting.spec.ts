@@ -1,10 +1,5 @@
 import { test, expect } from './coverage.fixture'
 
-// Tests the greeting example from the README, py/fixtures/greeting.py. The
-// greeting is a Persist, and every open page shows changes to it live. Each
-// browser gets its own servers, so one browser's changes don't show up in
-// the other's pages. The tests run once in development and once against a
-// production build.
 const SERVERS: Record<string, Record<string, string>> = {
   development: {
     chromium: 'http://127.0.0.1:5766',
@@ -34,7 +29,6 @@ for (const mode of Object.keys(SERVERS)) {
     await expect(heading(page)).toHaveText(text)
     await expect(heading(other)).toHaveText(text)
 
-    // A change from outside the page, as with curl, shows up too
     await page.request.put(`${server}/greeting/text.json`, {
       data: JSON.stringify('Hello, world'),
       headers: { 'content-type': 'application/json' },

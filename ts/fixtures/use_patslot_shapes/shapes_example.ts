@@ -3,9 +3,6 @@ import type { Pattern } from 'mumulib'
 
 const byId = (id: string) => document.getElementById(id) as HTMLElement
 
-// How many times each generator has been run through: a generator filled
-// into two slots of one name runs once, the second slot taking what the
-// first was given
 const generated = { sync: 0, async: 0 }
 
 function* rows(): Generator<Pattern> {
@@ -20,7 +17,6 @@ async function* streamed_rows(): AsyncGenerator<Pattern> {
   yield 'four'
 }
 
-// What each fill that is refused says, in order
 async function refused(fill: () => Promise<void>) {
   try {
     await fill()
@@ -32,7 +28,6 @@ async function refused(fill: () => Promise<void>) {
 }
 
 window.onload = async () => {
-  // One element: each slot of the name takes a clone of it, named as the slot
   const badge = document.createElement('span')
   badge.textContent = 'new'
   await patslot.fill_slots(byId('element'), 'badge', badge)
@@ -42,14 +37,12 @@ window.onload = async () => {
   await patslot.fill_slots(byId('sync'), 'rows', rows())
   await patslot.fill_slots(byId('async'), 'rows', streamed_rows())
 
-  // Appended after what is there, rather than in its place
   const second = document.createElement('li')
   second.textContent = 'second'
   await patslot.append_to_slots(byId('appended'), 'items', second)
   await patslot.append_to_slots(byId('appended'), 'note', ', world')
   await patslot.append_to_slots(byId('appended'), 'more', ['second', 'third'])
 
-  // An attribute takes an iterable's parts as one string, however deep
   await patslot.fill(byId('attrs'), {
     words: ['a', 'b', 'c'],
     generated: (function* () {
@@ -69,7 +62,6 @@ window.onload = async () => {
     ],
   })
 
-  // Patterns inside patterns, however deep, each part in its place
   await patslot.fill_slots(byId('nested'), 'mixed', [
     'a',
     (function* (): Generator<Pattern> {
@@ -82,8 +74,6 @@ window.onload = async () => {
     })(),
   ])
 
-  // A generator into a slot and attributes of its name, and into attributes
-  // alone: each takes all it gives
   const tags = function* () {
     yield 'red'
     yield 'green'
@@ -91,7 +81,6 @@ window.onload = async () => {
   await patslot.fill_slots(byId('shared'), 'tags', tags())
   await patslot.fill_slots(byId('attributes'), 'tags', tags())
 
-  // An element is no attribute's value, however it comes
   const element = () => document.createElement('i')
   await refused(() => patslot.clone_pat('nowhere', {}).then(() => {}))
   await refused(() => patslot.fill_slots(byId('attrs'), 'words', element()))

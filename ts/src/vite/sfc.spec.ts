@@ -13,7 +13,6 @@ const COUNTER = path.join(
   'counter.sfc.html',
 )
 
-// The line in counter.sfc.html of a statement that runs only on a click
 function lineOf(text: string): number {
   const lines = fs.readFileSync(COUNTER, 'utf-8').split('\n')
   return lines.findIndex((line) => line.includes(text)) + 1
@@ -62,8 +61,6 @@ test.describe('Mumulib single-file components', () => {
       () => (window as unknown as { __coverage__?: object }).__coverage__,
     )
     expect(raw, 'the tests serve the fixtures instrumented').toBeTruthy()
-    // istanbul records positions in the generated code, with the source map
-    // beside them; remapped, they are positions in the .sfc.html
     const remapped = await createSourceMapStore().transformCoverage(
       createCoverageMap(raw as never),
     )

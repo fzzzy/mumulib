@@ -2,7 +2,6 @@ import { test, expect } from './coverage.fixture'
 
 test.describe('Mumulib State Tests', () => {
   test.beforeEach(async ({ page }) => {
-    // Ensure we have a clean state before each test
     await page.goto('about:blank')
   })
 
@@ -146,7 +145,6 @@ test.describe('Mumulib State Tests', () => {
 
     await page.waitForSelector('input[name="this.number"]')
 
-    // Wait for a few seconds to let the numbers increment
     await page.waitForTimeout(3000)
 
     const divContents: string[] = await page.$$eval(
@@ -154,7 +152,6 @@ test.describe('Mumulib State Tests', () => {
       (divs: HTMLDivElement[]) => divs.map((div) => div.textContent || ''),
     )
 
-    // Verify at least 5 outputs exist and they're incrementing
     expect(divContents.length).toBeGreaterThanOrEqual(5)
 
     for (let i = 1; i < divContents.length; i++) {
@@ -207,7 +204,6 @@ test.describe('Mumulib State Tests', () => {
       )
     await expect.poll(outputs).toEqual(['Got state {}'])
 
-    // Focused and left as it was, empty: nothing is written
     await page.focus('textarea[name="this.comment"]')
     await page.click('body')
     await page.fill('textarea[name="this.comment"]', 'words')
@@ -262,13 +258,11 @@ test.describe('Mumulib State Tests', () => {
     await agree.uncheck()
     await expect.poll(last).toBe('Got state {"size":"l","agree":false}')
 
-    // Each button still stands for its own value, after every render
     const values = await page.$$eval('input[name="this.size"]', (inputs) =>
       inputs.map((input) => (input as HTMLInputElement).value),
     )
     expect(values).toEqual(['s', 'm', 'l'])
 
-    // And the state set from code is what they show
     await agree.check()
     await page.click('#set')
     await expect.poll(last).toBe('Got state {"size":"s","agree":false}')
@@ -292,7 +286,6 @@ test.describe('Mumulib State Tests', () => {
     const note = page.locator('textarea[name="this.note"]')
     await expect.poll(last).toBe('Got state {}')
 
-    // Typed, not yet left: a change elsewhere leaves it, and it is committed
     await name.click()
     await page.keyboard.type('Ada')
     await remote({ elsewhere: 1 })
@@ -302,8 +295,6 @@ test.describe('Mumulib State Tests', () => {
     await note.click()
     await expect.poll(last).toBe('Got state {"elsewhere":1,"name":"Ada"}')
 
-    // Focused and left alone while the state changes under it: not written
-    // over while focused, shown as it leaves, and not written back
     await remote({ note: 'Server' })
     await expect
       .poll(last)
@@ -346,7 +337,6 @@ test.describe('Mumulib State Tests', () => {
     const logged_before = changes()
     expect(logged_before).toBeGreaterThan(0)
 
-    // Quiet: changes go on, but are neither written nor logged
     await page.click('#quiet')
     await page.locator('input[name="this.title"]').fill('third')
     await page.locator('input[name="selected.name"]').fill('Hopper')
@@ -373,7 +363,6 @@ test.describe('Mumulib State Tests', () => {
       .toEqual([
         'Late state {"title":"first","selected":"person","person":{"name":"Ada"}}',
       ])
-    // And with each change after
     await page.locator('input[name="this.title"]').fill('second')
     await page.locator('input[name="selected.name"]').focus()
     await expect.poll(async () => (await outputs()).length).toBe(2)

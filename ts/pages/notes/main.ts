@@ -1,39 +1,45 @@
 // The notes page: an App, whose template is the page's body, and a
-// component for each note, note-row.sfc.html. Served by mumulib's Python
-// server -- py/fixtures/notes.py -- as Vite made it.
+// component for each note, note-row.sfc.html. mumulib's Python server,
+// py/fixtures/notes.py, serves it as Vite built it.
 //
 // Two things are bound into the app's state with sync.bind, and fetched
-// again whenever a write to them, anyone's, is announced: the notes, a
-// Persist at /notes, each by its id, with its text and its order; and who is
-// here, the Presence at /presence. The app never changes either itself. A
-// write is a request, and its own change comes back as anyone's does.
+// again whenever anyone's write to them is announced. One is the notes, a
+// Persist at /notes, where each note has an ID, its text and its order. The
+// other is who's here, the Presence at /presence. The app never changes
+// either one itself. It sends a request, and its own change comes back like
+// anyone else's.
 //
-//   PUT    /notes/<id>.json         a note added
-//   PUT    /notes/<id>/text.json    its text edited
-//   PUT    /notes/<id>/order.json   moved: its order, between its new
-//                                   neighbours', and no other note touched
-//   DELETE /notes/<id>.json         removed: dragged to the trash
-//   PUT    /presence/<me>.json      here, and where: as the focus moves, and
-//                                   every thirty seconds, with this tab's key
-//   DELETE /presence/<me>.json      gone, as the tab closes
+//   PUT    /notes/<id>.json         Add a note.
+//   PUT    /notes/<id>/text.json    Edit a note's text.
+//   PUT    /notes/<id>/order.json   Move a note: set its order between its
+//                                   new neighbors', touching no other note.
+//   DELETE /notes/<id>.json         Remove a note, by dragging it to the trash.
+//   PUT    /presence/<me>.json      Say this player is here, and where: when
+//                                   the focus moves, and every thirty
+//                                   seconds, with this tab's key.
+//   DELETE /presence/<me>.json      Say this player is gone, when the tab
+//                                   closes.
 //
-// A note can be focused, dragged -- by mouse, finger, pen or Voice Control
-// alike: pointer events are all of them -- or driven from the keyboard: ↑ ↓
-// move the focus, ⌥↑ ⌥↓ move the note, Enter edits it and commits, Escape
-// cancels, Delete removes it. Each player is shown by a thin outline in its
-// colour on the note it is at, and named in the key.
+// You can focus a note, drag it with a mouse, finger, pen or Voice Control,
+// because pointer events cover all of them, or use the keyboard. ↑ and ↓
+// move the focus, ⌥↑ and ⌥↓ move the note, Enter edits the note and then
+// saves it, Escape cancels, and Delete removes it. Each player is shown as
+// a thin outline in their color on the note they're at, and is named in the
+// key.
 //
-// A note someone else changes while it is being edited here is a conflict
-// -- worked out, not kept: the text it had as editing began is not the
-// server's now -- and its field is locked, shaken and buzzed, and Mine or
-// Theirs says which text it keeps.
+// If someone else changes a note while it's being edited here, that's a
+// conflict. It's detected by comparing, not stored: the text the note had
+// when editing began no longer matches the server's. The note's field is
+// locked, shakes and buzzes, and the Mine and Theirs buttons choose which
+// text to keep.
 import { App, mountApp, mumuElement, sync } from 'mumulib'
 import NoteRow from './note-row.sfc.html'
 import { placed, sorted } from './order'
 import { heraldic, randomId } from './names'
 import './style.css'
 
-// The page's component first: the app sets its properties as it draws
+// Define the page's component first, because the app sets its properties as
+// it draws.
 customElements.define('note-row', mumuElement(NoteRow))
 
 type Note = { text: string; order: string }
@@ -43,7 +49,7 @@ type Player = {
   focus: string | null
   seen: number
 }
-// The note being edited: which, and its text and place as editing began
+// The note being edited, with its text and position when editing began.
 type Editing = { note: string; baseline: string; order: string }
 
 type State = {
@@ -57,9 +63,9 @@ type NoteElement = HTMLElement & { note: string }
 
 const json = { 'content-type': 'application/json' }
 
-// --- Who this tab is ------------------------------------------------------
+// --- Who this tab is --------------------------------------------------------
 
-// Kept for the tab's life, so that reloading it is the same player
+// Kept for the tab's lifetime, so reloading the tab keeps the same player.
 type Me = { id: string; key: string; name: string; color: string }
 
 function remembered(): Me {
@@ -67,7 +73,7 @@ function remembered(): Me {
     const kept = sessionStorage.getItem('notes-player')
     if (kept) return JSON.parse(kept) as Me
   } catch {
-    // No storage: a new player each load
+    // No storage, so there's a new player on each load.
   }
   return newPlayer()
 }
@@ -77,7 +83,7 @@ function newPlayer(): Me {
   try {
     sessionStorage.setItem('notes-player', JSON.stringify(made))
   } catch {
-    // Kept in memory alone, then
+    // Keep it in memory only.
   }
   document.documentElement.style.setProperty('--me', made.color)
   return made
@@ -89,18 +95,19 @@ document.documentElement.style.setProperty('--me', me.color)
 const playerUrl = () => `/presence/${me.id}.json`
 const authorization = () => ({ authorization: `Bearer ${me.key}` })
 
-/** The note focused here: its row has the focus, or something in it. */
+/** The note focused here: its row, or something in it, has the focus. */
 function focused(): string | null {
   const active = document.activeElement
   return active?.tagName === 'NOTE-ROW' ? (active as NoteElement).note : null
 }
 
 let heartbeatQueued = false
-// Closing: no heartbeat now -- the blur as a page closes would queue one,
-// and it could land after the page's goodbye, putting the player back
+// Whether the page is closing. No heartbeats then: the blur as a page closes
+// would queue one, and it could arrive after the page's goodbye and put the
+// player back.
 let leaving = false
 
-/** Say where this player is: once, however often asked in one task. */
+/** Say where this player is, once per task however often it's called. */
 function heartbeat(): void {
   if (heartbeatQueued || leaving) return
   heartbeatQueued = true
@@ -118,7 +125,7 @@ function heartbeat(): void {
         headers: { ...json, ...authorization() },
         body,
       })
-    // The id is another page's: this one becomes someone new
+    // Another page has this ID, so this one becomes a new player.
     if ((await put()).status === 403) {
       me = newPlayer()
       await put()
@@ -127,7 +134,7 @@ function heartbeat(): void {
 }
 
 setInterval(heartbeat, 30_000)
-// Gone as the tab closes: a request that outlives the page
+// Say goodbye when the tab closes, with a request that outlives the page.
 addEventListener('pagehide', () => {
   leaving = true
   void fetch(playerUrl(), {
@@ -136,7 +143,7 @@ addEventListener('pagehide', () => {
     keepalive: true,
   })
 })
-// And back, if the browser kept the page and shows it again
+// Come back if the browser kept the page and shows it again.
 addEventListener('pageshow', (event) => {
   leaving = false
   if (event.persisted) heartbeat()
@@ -156,7 +163,7 @@ async function remove(id: string): Promise<void> {
   await fetch(`/notes/${id}.json`, { method: 'DELETE' })
 }
 
-/** Move a note to the index'th place among the others. */
+/** Move a note to position index among the others. */
 async function move(
   notes: Record<string, Note>,
   id: string,
@@ -167,8 +174,8 @@ async function move(
   if (ids.indexOf(id) === index || !(id in notes)) return
   const low = index > 0 ? notes[others[index - 1]!]!.order : null
   const high = index < others.length ? notes[others[index]!]!.order : null
-  // Two notes dropped into one gap at once share an order, and are sorted
-  // by id: nothing is between them, so it goes after both
+  // Two notes dropped into the same gap at once share an order, and are
+  // sorted by ID. Nothing fits between them, so the note goes after both.
   const order =
     low !== null && high !== null && !(low < high)
       ? placed(low, null)
@@ -178,7 +185,7 @@ async function move(
 
 let audio: AudioContext | undefined
 
-/** A short low buzz: something needs a decision. */
+/** Play a short, low buzz when something needs a decision. */
 function buzz(): void {
   try {
     audio ??= new AudioContext()
@@ -194,20 +201,20 @@ function buzz(): void {
     tone.start(now)
     tone.stop(now + 0.4)
   } catch {
-    // No sound: the shake says it
+    // No sound, but the shake still shows it.
   }
 }
 
 // --- Dragging ---------------------------------------------------------------
 
-// The one part done to the page directly: where a note being dragged is,
-// as the pointer moves, is the browser's to draw, not the state's
+// The one part that changes the page directly. Where a dragged note is, as
+// the pointer moves, is for the browser to draw, not the state.
 type Drag = {
   row: NoteElement
   x: number
   y: number
   moved: boolean
-  // Where it would land: an index among the others, or the trash
+  // Where it would land: an index among the other notes, or the trash.
   to: number | 'trash' | null
 }
 
@@ -221,7 +228,7 @@ function inside(element: Element, event: PointerEvent): boolean {
   )
 }
 
-/** The note an event happened in, and the element it began at inside it. */
+/** The note an event happened in, and the element inside it where it began. */
 function rowOf(event: Event): { row: NoteElement; inner: unknown } | null {
   const path = event.composedPath()
   const row = path.find(
@@ -236,13 +243,14 @@ class Notes extends App<State> {
   static state: State = { notes: {}, presence: {}, draft: '', editing: null }
 
   #drag: Drag | null = null
-  // The trash, pressed rather than dropped on: the note focused as it was
+  // The note that was focused when the trash was pressed, not dropped on.
   #lastNote: string | null = null
-  // Conflicts already buzzed for: once each
+  // Conflicts already buzzed for, so each buzzes only once.
   #buzzed = new Set<string>()
 
-  /** The notes in order -- and the one edited, while it is decided, even
-   * removed -- each with how it stands and who is at it. */
+  /** The notes in order, each with its status and who's at it. The note
+   * being edited is included until the conflict is decided, even if it was
+   * removed. */
   get rows() {
     const { notes, editing, presence } = this.state
     const ids = sorted(notes)
@@ -250,7 +258,7 @@ class Notes extends App<State> {
       const at = ids.findIndex((id) => notes[id]!.order > editing.order)
       ids.splice(at === -1 ? ids.length : at, 0, editing.note)
     }
-    // Who is at each note, but this player: its own focus shows itself
+    // Who's at each note, except this player, whose focus already shows.
     const at = new Map<string, string[]>()
     for (const [id, player] of Object.entries(presence)) {
       if (id === me.id || player.focus === null) continue
@@ -273,7 +281,7 @@ class Notes extends App<State> {
     })
   }
 
-  /** Who is here, by name, this player marked. */
+  /** Who's here, sorted by name, with this player marked. */
   get players() {
     return Object.entries(this.state.presence)
       .sort(([, a], [, b]) => a.name.localeCompare(b.name))
@@ -286,7 +294,7 @@ class Notes extends App<State> {
   }
 
   onRender(): void {
-    // A conflict newly come about is buzzed for, once
+    // Buzz once for each new conflict.
     const clashed = new Set(
       this.rows.filter((r) => r.clashed).map((r) => r.key),
     )
@@ -294,7 +302,7 @@ class Notes extends App<State> {
     this.#buzzed = clashed
   }
 
-  // --- What the page asks for, by data-on
+  // --- Methods the page calls through data-on
 
   add(event: SubmitEvent): void {
     event.preventDefault()
@@ -330,7 +338,7 @@ class Notes extends App<State> {
     this.update({ editing: null })
     if (event.detail.keep === 'theirs') return
     const text = event.detail.text.trim() || editing.baseline
-    // Theirs removed it: mine puts it back, where it was
+    // They removed it, so keeping mine puts it back where it was.
     if (editing.note in this.state.notes)
       void put(`/notes/${editing.note}/text.json`, text)
     else void put(`/notes/${editing.note}.json`, { text, order: editing.order })
@@ -341,7 +349,7 @@ class Notes extends App<State> {
     this.#lastNote = null
   }
 
-  // --- The keyboard: on a note's row, not in its field
+  // --- The keyboard, on a note's row but not in its field
 
   onKeyDown(event: KeyboardEvent): void {
     const at = rowOf(event)
@@ -380,14 +388,14 @@ class Notes extends App<State> {
     if (at && !this.state.editing) this.#edit(at.row.note)
   }
 
-  // --- Where this player is, for everyone
+  // --- Telling everyone where this player is
 
   onFocusIn(): void {
     heartbeat()
   }
 
   onFocusOut(event: FocusEvent): void {
-    // Tabbed from a note to the trash: that note is the trash's
+    // Tabbing from a note to the trash makes that note the trash's target.
     if (event.relatedTarget === this.refs.trash) this.#lastNote = focused()
     setTimeout(heartbeat)
   }
@@ -396,13 +404,13 @@ class Notes extends App<State> {
 
   onPointerDown(event: PointerEvent): void {
     if (event.target === this.refs.trash) {
-      // Pointed at, before a press moves the focus from the note
+      // Record the note now, before the press moves the focus away from it.
       this.#lastNote = focused()
       return
     }
     const at = rowOf(event)
     if (event.button !== 0 || this.state.editing || !at) return
-    // A drag, or a tap: not a text selection, nor a scroll on a touch screen
+    // A drag or a tap, not a text selection or a touch screen scroll.
     event.preventDefault()
     this.#drag = {
       row: at.row,
@@ -432,7 +440,7 @@ class Notes extends App<State> {
       return
     }
     trash.classList.remove('over')
-    // Among the others, the place the pointer is above the middle of
+    // The first other note whose middle is below the pointer.
     const index = others.findIndex((other) => {
       const box = other.getBoundingClientRect()
       return event.clientY < box.top + box.height / 2
@@ -445,7 +453,7 @@ class Notes extends App<State> {
   onPointerUp(): void {
     const ended = this.#endDrag()
     if (!ended) return
-    // Not moved: a tap or a click, which focuses the note
+    // Not moved, so it's a tap or click, which focuses the note.
     if (!ended.moved) ended.row.focus()
     else if (ended.to === 'trash') void remove(ended.row.note)
     else if (ended.to !== null)

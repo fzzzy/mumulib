@@ -1,7 +1,5 @@
 import { test, expect } from './coverage.fixture'
 
-// events.source against a hub of the test's own: /mumulib/events.sse
-// answers each topic's events, labelled, as mumulib's Python server would.
 test.describe('Mumulib events', () => {
   test('several streams are heard over one, each as its own', async ({
     page,
@@ -11,16 +9,13 @@ test.describe('Mumulib events', () => {
       asked.push(new URL(route.request().url()).search)
       await route.fulfill({
         headers: { 'content-type': 'text/event-stream' },
-        // retry: a long wait before reconnecting, once these are read
         body:
           'retry: 600000\n\n' +
           'event: news.sse open\ndata: \n\n' +
           'event: news.sse message\ndata: "first"\n\n' +
           'event: fixtures/use_events/weather.sse forecast\ndata: rain\n\n' +
           'event: missing.sse error\ndata: 404\n\n' +
-          // After its topic's error: heard by no one
           'event: missing.sse message\ndata: late\n\n' +
-          // Another topic's, which no source here listens to
           'event: other.sse message\ndata: unheard\n\n',
       })
     })
@@ -32,13 +27,10 @@ test.describe('Mumulib events', () => {
         'weather forecast rain\n' +
         'missing error 2\n',
     )
-    // One stream for the three, each a topic, relative to the app
     expect(asked).toEqual([
       '?topic=news.sse&topic=fixtures%2Fuse_events%2Fweather.sse&topic=missing.sse',
     ])
 
-    // One closed: the stream opened again with what is left, not the
-    // closed one, nor the one that was no stream
     await page.evaluate(() =>
       (window as unknown as { closeWeather: () => void }).closeWeather(),
     )
@@ -56,14 +48,12 @@ test.describe('Mumulib events', () => {
     })
     await page.goto('fixtures/use_events/')
     await expect(page.locator('body[data-listening]')).toBeAttached()
-    // Each closed, as its own EventSource given a 404 would be
     await expect(page.locator('#heard')).toHaveText('missing error 2\n')
     const states = () =>
       page.evaluate(() =>
         (window as unknown as { states: () => number[] }).states(),
       )
     expect(await states()).toEqual([2, 2, 2])
-    // Nor tried again, until a source is made
     await page.waitForTimeout(200)
     expect(asked).toHaveLength(1)
     await page.evaluate(() =>
@@ -114,7 +104,6 @@ test.describe('Mumulib events', () => {
             .join('&'),
       ])
 
-      // Every one closed, one twice: the stream is not opened again
       await page.evaluate(() =>
         (window as unknown as { closeAll: () => void }).closeAll(),
       )
@@ -124,9 +113,6 @@ test.describe('Mumulib events', () => {
   }
 
   test('the hub of a Python server, heard by a browser', async ({ page }) => {
-    // The live example, py/fixtures/live.py: a mumulib app, so the hub is
-    // its, and its change stream a topic like any other. Chromium's server
-    // (playwright.config); the hub is read here, and nothing written
     await page.goto('http://127.0.0.1:5761/')
     const heard = await page.evaluate(
       () =>

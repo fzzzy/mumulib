@@ -1,7 +1,6 @@
 import { test, expect } from '@playwright/test'
 import { parseSfc } from './sfc.mjs'
 
-// What the component's template and script came out as
 function split(source: string) {
   const { code, script } = parseSfc(source, 'x.sfc.html')
   const inner = /template\.innerHTML = (".*");/.exec(code)
@@ -13,7 +12,6 @@ function split(source: string) {
   }
 }
 
-// Node alone: the parser as HTML reads a .sfc.html, its top level only
 test.describe('Mumulib single-file component parsing', () => {
   test('a template inside the template is part of it', () => {
     expect(

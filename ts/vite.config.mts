@@ -6,9 +6,10 @@ import { LIBRARY_PARTS } from './src/vite/origin.mjs'
 
 const root = import.meta.dirname
 const entry = resolve(root, 'src/index.ts')
-// Each part of the library, importable alone -- `mumulib/mumu` brings no
-// state with it -- beside the whole, `mumulib`. What they share is a chunk of
-// its own, so a class is the same one whichever way it is imported.
+// Each part of the library can be imported on its own, as well as the whole
+// library, `mumulib`. For example, `mumulib/mumu` doesn't bring the state
+// with it. Shared code goes in its own chunk, so a class is the same class
+// whichever way it's imported.
 const PARTS = LIBRARY_PARTS
 const entries = {
   index: entry,
@@ -16,22 +17,22 @@ const entries = {
     PARTS.map((part) => [part, resolve(root, `src/${part}.ts`)]),
   ),
 }
-// The Node build's other entry: domino's DOM, which mumulib/node runs first
+// The Node build's other entry: domino's DOM, which mumulib/node runs first.
 const dom = resolve(root, 'src/dom.ts')
 
 // `vite` serves the fixtures from source, with `mumulib` resolving to src/.
-// `vite build` writes the browser bundle; `vite build --mode node` the two
-// Node bundles. The paths are the ones package.json exports; the .sfc.html
-// plugin is JavaScript already, and the build copies it as it is.
+// `vite build` writes the browser bundle, and `vite build --mode node` writes
+// the two Node bundles. The paths are the ones package.json exports. The
+// .sfc.html plugin is already JavaScript, so the build copies it as it is.
 export default defineConfig(({ mode }) => ({
   plugins: [
-    // The fixtures' own components go through the plugin as it ships
+    // The fixtures' own components go through the plugin as it ships.
     sfcPlugin(),
-    // Counters in src/ for the Playwright tests to collect, when the dev
-    // server is started with VITE_COVERAGE=true -- as the tests start it.
-    // vite-plugin-istanbul from npm: its synthetic map is for Vue alone, and
-    // a .sfc.html takes the ordinary path. The sfc example is counted too, as
-    // proof that a component's script can be.
+    // Coverage counters in src/ for the Playwright tests to collect, when
+    // the dev server starts with VITE_COVERAGE=true, as the tests start it.
+    // This is vite-plugin-istanbul from npm. Its synthetic source map is only
+    // for Vue, and a .sfc.html takes the ordinary path. The sfc example is
+    // counted too, to prove that a component's script can be.
     istanbul({
       include: [
         'src/**',
@@ -45,7 +46,7 @@ export default defineConfig(({ mode }) => ({
       requireEnv: true,
     }),
   ],
-  // mumulib, and each of its parts, `mumulib/mumu`, from source
+  // Resolve mumulib, and each of its parts such as `mumulib/mumu`, from source.
   resolve: {
     alias: [
       { find: /^mumulib$/, replacement: entry },
@@ -55,8 +56,8 @@ export default defineConfig(({ mode }) => ({
       },
     ],
   },
-  // The pages, not every .html under the root: the sfc checker's fixtures
-  // are components, and deliberately wrong ones
+  // Only the pages, not every .html under the root. The sfc checker's
+  // fixtures are components, and deliberately broken ones.
   optimizeDeps: {
     entries: ['index.html', 'fixtures/**/index.html'],
   },
@@ -64,9 +65,10 @@ export default defineConfig(({ mode }) => ({
     host: '127.0.0.1',
     port: Number(process.env.PORT || 5750),
     strictPort: true,
-    // The page's console in the server's output, and so in var/log: every
-    // level, and uncaught errors. Vite turns this on by itself only when it
-    // thinks an AI agent started it, and then for warnings and errors only.
+    // Copy the page's console to the server's output, and so to var/log, at
+    // every level, with uncaught errors. Vite only turns this on by itself
+    // when it thinks an AI agent started it, and then only for warnings and
+    // errors.
     forwardConsole: {
       unhandledErrors: true,
       logLevels: ['error', 'warn', 'info', 'log', 'debug'],
@@ -80,9 +82,10 @@ export default defineConfig(({ mode }) => ({
           sourcemap: true,
           minify: false,
           target: 'node20',
-          // The library, and the DOM apart from it: mumulib/node is these two
-          // imported in order, written by scripts/esm-types.mjs rather than
-          // bundled, as a bundler may run a shared chunk before the DOM
+          // The library, and the DOM separately. mumulib/node imports these
+          // two in order. scripts/esm-types.mjs writes it instead of the
+          // bundler, because a bundler might run a shared chunk before the
+          // DOM.
           lib: { entry: { ...entries, dom }, formats: ['es'] },
           rolldownOptions: {
             external: ['domino'],

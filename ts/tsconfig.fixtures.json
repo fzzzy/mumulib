@@ -1,7 +1,8 @@
 {
-  // The fixtures, and the pages Python serves, type-checked as Vite builds them -- Bundler resolution,
-  // mumulib from src rather than dist, nothing emitted -- by
-  // mumulib-sfc-check, which also sees into their .sfc.html components
+  // Type checks the fixtures, and the pages Python serves, the way Vite builds
+  // them: Bundler resolution, mumulib from src rather than dist, and nothing
+  // emitted. mumulib-sfc-check uses it, and also checks their .sfc.html
+  // components.
   "extends": "./tsconfig.json",
   "compilerOptions": {
     "noEmit": true,

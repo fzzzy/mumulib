@@ -1,9 +1,9 @@
 <!--
-  A note: its text, or, being edited, a field for it; and, when someone else
-  changed it meanwhile, which text to keep. It keeps nothing: the app gives
-  it its note and how it stands, and it asks the app, with emit, to save,
-  to stop, or to keep mine or theirs. The field is its own, to read as it
-  asks.
+  A note. It shows the note's text, or a field to edit it. If someone else
+  changed the note in the meantime, it asks which text to keep. It stores
+  nothing itself: the app gives it the note and its status, and it uses emit
+  to ask the app to save, cancel, or keep mine or theirs. The field is its
+  own, and it reads the field when it asks.
 -->
 <template>
   <style>
@@ -23,10 +23,10 @@
       background: #f6f6f4;
       cursor: grab;
       user-select: none;
-      /* A finger drags the note, and does not scroll the page */
+      /* A finger drags the note, and doesn't scroll the page. */
       touch-action: none;
     }
-    /* This player's own focus, in its own colour */
+    /* This player's own focus, in their own color. */
     .note:focus {
       outline: 2px solid var(--me, #888);
       outline-offset: 1px;
@@ -94,11 +94,11 @@
   import { Mumu } from 'mumulib'
 
   export default class NoteRow extends Mumu<{
-    // The note's id: not "id", which every element has
+    // The note's ID. It isn't called "id", because every element has one.
     note: string
     text: string
     editing: boolean
-    // Someone else changed it, or removed it, while it was being edited
+    // Whether someone else changed or removed it while it was being edited.
     clashed: boolean
   }> {
     static template = template
@@ -123,13 +123,13 @@
     onRender(): void {
       const field = this.#field()
       if (this.state.editing && !this.#wasEditing) {
-        // Begun: the field holds the text, selected, to type over
+        // Editing started: put the text in the field, selected, to type over.
         field.value = this.state.text
         field.focus()
         field.select()
       }
       if (!this.state.editing && this.#wasEditing) {
-        // Done: the row has the focus back, where the reader was
+        // Editing ended: give the focus back to the row, where the user was.
         ;(this.refs.row as HTMLElement).focus()
       }
       this.#wasEditing = this.state.editing
@@ -146,8 +146,8 @@
       }
     }
 
-    // Leaving the field keeps what was typed -- but not when it is locked,
-    // waiting on mine or theirs
+    // Leaving the field saves what was typed, except when the field is
+    // locked, waiting for a choice of mine or theirs.
     onFocusOut(event: FocusEvent): void {
       if (event.target !== this.#field() || !this.state.editing) return
       if (this.state.clashed) return

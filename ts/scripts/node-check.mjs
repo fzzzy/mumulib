@@ -1,14 +1,8 @@
-// mumulib as a Node user gets it: the package packed as it would be
-// published, installed into an empty project, and used through require and
-// import, where domino is the only DOM. The package is ES modules alone:
-// require loads them as Node has since 22.12, and is tested here as such. Nothing else runs the library
-// outside a browser, which is how patslot came to throw in Node unnoticed.
 import { execFileSync } from 'node:child_process'
 import * as fs from 'node:fs'
 import * as os from 'node:os'
 import * as path from 'node:path'
 
-// Each is run as its own program, and prints its results as JSON
 const USES = {
   'use.cjs': `
 const { state, patslot } = require('mumulib/node')
@@ -18,8 +12,6 @@ import { state, patslot } from 'mumulib/node'
 ${'__BODY__'}`,
 }
 
-// Plain mumulib sets no globals: with no DOM it cannot load, and says why;
-// and mumulib/node leaves a DOM already there -- jsdom's, say -- as it is
 const GLOBALS = ['document', 'Node', 'HTMLElement', 'HTMLDialogElement']
 const BARE = {
   'bare.cjs': `
@@ -49,8 +41,6 @@ const BARE_EXPECTED = {
   'own-dom.mjs': { kept: true, filled: 'function' },
 }
 
-// What every use checks: each patslot fill path that touches data-*
-// attributes, and state, with its debug mode, which writes one
 const BODY = `
 const run = async () => {
   const el = document.createElement('div')
@@ -94,15 +84,10 @@ const EXPECTED = {
   title: 'Node',
   b: 'two',
   replaced: 'element',
-  // written in debug mode only, which was on for the first state alone
   body: '{"who":"node"}',
   counted: 1,
 }
 
-// Each part of the library by its own path, `mumulib/mumu`, through import
-// and require: what it exports is the very thing the whole library does --
-// a class the same class whichever way it was imported. Each name a part is
-// missing, or has as something else, is listed.
 const PARTS = {
   state: ['set_state', 'onstate', 'set_path'],
   patslot: ['fill', 'clone_pat'],
@@ -112,8 +97,6 @@ const PARTS = {
   mumu: ['Mumu', 'mumuElement', 'mumuView'],
   app: ['App', 'mountApp'],
 }
-// The whole library has the older parts as namespaces, `state.set_state`, and
-// the components' names as its own
 const IN_WHOLE = {
   state: 'state',
   patslot: 'patslot',
@@ -149,13 +132,8 @@ const PARTS_USES = {
   ),
 }
 
-// The parts that keep no state of their own, and so load none: Mumu alone
-// does not bring the page's state module, which listens as the page loads
 const STATELESS = ['mumu', 'patslot']
 
-// Every file of the package a module loads, following its relative imports
-// of the package's modules -- not an example in a comment, which the
-// unminified Node build keeps
 function loads(start, seen = new Set()) {
   if (seen.has(start)) return [...seen]
   seen.add(start)
@@ -172,9 +150,6 @@ const root = path.dirname(import.meta.dirname)
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'mumulib-node-check-'))
 let failed = false
 
-// Each command the package names runnable as it is built, as a project that
-// links mumulib's checkout -- file:, not the registry -- runs it: npm makes a
-// published bin executable as it installs it, but not one in a linked dist
 const { bin } = JSON.parse(fs.readFileSync('package.json', 'utf-8'))
 for (const [name, file] of Object.entries(bin)) {
   try {
@@ -231,10 +206,6 @@ try {
       console.log(`${file}: patslot and state work in Node`)
     }
   }
-  // Tree shaking, as a bundler for the browser does it: a page importing one
-  // part through the whole library gets what that part needs, and no more --
-  // nothing of state's, which listens to the page, unless it uses state. It
-  // takes "sideEffects": false, and no module doing anything as it loads
   const rolldown = path.join(root, 'node_modules', '.bin', 'rolldown')
   const SHAKEN = {
     "import { patslot } from 'mumulib'; patslot.fill(document.body, {})": false,
@@ -269,9 +240,6 @@ try {
     }
   }
 
-  // The types, as a TypeScript project finds them through the exports: one
-  // that resolves as Node does, and one that resolves as a bundler does --
-  // Vite's. Each export names its declarations first, under types, for both
   fs.writeFileSync(
     path.join(work, 'typed.ts'),
     [

@@ -1,11 +1,8 @@
 import { state } from 'mumulib'
 import type { State } from 'mumulib'
 
-// The state as onstate last gave it: read from there, as it changes, never
-// by reaching into the state module
 let seen: State = {}
 
-// Each second, the selected person's number, one more than it was seen
 function update() {
   const selected = seen['selected']
   state.set_path(`${selected}.number`, seen[selected].number + 1)

@@ -1,8 +1,5 @@
 import { test, expect } from './coverage.fixture'
 
-// The docs' small examples, each a fixture page of its own: a component in an
-// app, binding, and a dialog that calls a method.
-
 test.describe('The small fixtures', () => {
   test('an app hands a component its state, and hears what it asks', async ({
     page,

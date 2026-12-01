@@ -1,21 +1,14 @@
 import { test, expect } from './coverage.fixture'
 
-// fixtures/use_app_rows is an app drawn into its page's own markup, and
-// use_app_field one with a component bound to its state; small.spec.ts has
-// the small fixtures. The other tests make apps of their own on the Mumu
-// example's page, which has none.
-
 test.describe('Mumulib apps', () => {
   test("an app draws into the page's own markup", async ({ page }) => {
     await page.goto('fixtures/use_app_rows/')
-    // The sample row, and the sample count, are replaced by the first render.
     await expect(page.locator('body li span')).toHaveText([
       'one',
       'two',
       'three',
     ])
     await expect(page.locator('body .count')).toHaveText('3 things, 0 done')
-    // In the page, not in a shadow root: the page's own selectors reach it.
     expect(await page.evaluate(() => document.body.shadowRoot)).toBeNull()
   })
 
@@ -24,18 +17,14 @@ test.describe('Mumulib apps', () => {
   }) => {
     await page.goto('fixtures/use_app_rows/')
     const row = (text: string) => page.locator('body li', { hasText: text })
-    // Up: a row's checkbox is its item's done.
     await row('three').getByRole('checkbox').check()
     await expect(page.locator('body .count')).toHaveText('3 things, 1 done')
-    // A click in a row, which came from a template, to the app's method.
     await row('one').locator('.remove').click()
     await expect(page.locator('body li span')).toHaveText(['two', 'three'])
-    // Its place in the list is worked out as it changes, not as it was drawn.
     await row('two').getByRole('checkbox').check()
     await expect(page.locator('body .count')).toHaveText('2 things, 2 done')
     await row('three').getByRole('checkbox').uncheck()
     await expect(page.locator('body .count')).toHaveText('2 things, 1 done')
-    // Down: each row still shows its own item's done.
     await expect(row('two').getByRole('checkbox')).toBeChecked()
     await expect(row('three').getByRole('checkbox')).not.toBeChecked()
   })
@@ -45,9 +34,7 @@ test.describe('Mumulib apps', () => {
   }) => {
     await page.goto('fixtures/use_app_field/')
     const field = page.locator('my-field input')
-    // Down, through data-prop, into the component's own control.
     await expect(field).toHaveValue('Things to do')
-    // Up: the component's text is the app's title, which data-prop gave it.
     await field.fill('Chores')
     await expect(page.locator('body h1')).toHaveText('Chores')
   })
@@ -73,7 +60,6 @@ test.describe('Mumulib apps', () => {
     })
     const input = page.locator('#draft')
     await input.fill('Water the plants')
-    // Cleared from code -- a click from a script, which leaves the focus be
     await page.evaluate(() => document.querySelector('button')!.click())
     await expect(input).toHaveValue('')
     await expect(input).toBeFocused()
@@ -87,8 +73,6 @@ test.describe('Mumulib apps', () => {
       type Api = typeof import('./index')
       const { App, mountApp } = (window as unknown as { mumu: Api }).mumu
       const root = document.createElement('div')
-      // A click handler on the page's own button, and a component whose
-      // own button is clicked: the page's handler is not called for it
       root.innerHTML =
         '<my-opener data-on="toggle=toggle"></my-opener>' +
         '<button data-on="click=pressed">Mine</button>'
@@ -115,7 +99,6 @@ test.describe('Mumulib apps', () => {
   })
 
   test('a dialog closed by Escape calls nothing', async ({ page }) => {
-    // small.spec.ts has its Save and its Cancel
     await page.goto('fixtures/small_dialog/')
     const dialog = page.locator('dialog')
     await page.getByRole('button', { name: 'Rename' }).click()
@@ -138,7 +121,6 @@ test.describe('Mumulib apps', () => {
         static state = { items: ['one'] }
         push(): void {
           try {
-            // A change made in place, which would show nothing.
             ;(this.state.items as string[]).push('two')
           } catch (e) {
             error = (e as Error).constructor.name
@@ -179,7 +161,6 @@ test.describe('Mumulib apps', () => {
       type Api = typeof import('./index')
       const { App, mountApp } = (window as unknown as { mumu: Api }).mumu
       const root = document.createElement('div')
-      // In a row's template too: its events are listened for from the start.
       root.innerHTML =
         '<ul data-slot="rows"><template data-pat="foreach">' +
         '<li data-on="click=pick"></li></template></ul>'
@@ -203,12 +184,9 @@ test.describe('Mumulib apps', () => {
       const { App, mountApp } = (window as unknown as { mumu: Api }).mumu
       const tries: string[] = []
       for (const markup of [
-        // A getter only presents the state.
         '<input name="this.shown">',
-        // Nor rows drawn from one.
         '<ul data-slot="rows"><template data-pat="foreach">' +
           '<li><input name="this.done"></li></template></ul>',
-        // A dialog is a draft, given to its method.
         '<dialog><form><input name="this.items"></form></dialog>',
         '<dialog><form><input type="hidden" name="method" value="keep">' +
           '</form></dialog>',
