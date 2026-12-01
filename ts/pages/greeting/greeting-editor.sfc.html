@@ -1,0 +1,23 @@
+<template>
+  <h1 data-slot="text">Hello, world</h1>
+  <form>
+    <input data-ref="field" aria-label="New greeting" />
+    <button>Change</button>
+  </form>
+</template>
+
+<script>
+  import { Mumu } from 'mumulib'
+
+  export default class GreetingEditor extends Mumu<{ text: string }> {
+    static template = template
+    static state = { text: '' }
+
+    onSubmit(event: SubmitEvent): void {
+      event.preventDefault()
+      const field = this.refs.field as HTMLInputElement
+      this.emit('change', { text: field.value })
+      field.value = ''
+    }
+  }
+</script>

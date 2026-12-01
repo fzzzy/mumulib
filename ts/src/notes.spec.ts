@@ -308,12 +308,14 @@ test("in production it is all Python's, built, and cached", async ({
   page.on('websocket', (socket) => sockets.push(socket.url()))
   await page.goto(`${MODES.production}/`)
   await expect(page.locator('body[data-loaded]')).toBeAttached()
-  // The page's own script, built; and the library, which the build left
-  // out, from the server's own copy of it, named by the page's import map
+  // The page loads its own built scripts: its entry, and any chunks it
+  // shares with other pages. The build leaves the library out, so the page
+  // loads it from the server's copy, through the page's import map.
   const own = scripts.filter((url) =>
     /^http:\/\/127\.0\.0\.1:5763\/mumulib-vite\/assets\/.+\.js$/.test(url),
   )
-  expect(own).toHaveLength(1)
+  const entry = own.find((url) => /\/assets\/notes-[^/]+\.js$/.test(url))
+  expect(entry).toBeDefined()
   const library = `${MODES.production}/mumulib/browser/`
   expect(scripts).toContain(`${library}mumulib.mjs`)
   for (const url of scripts.filter((url) => !own.includes(url))) {
@@ -321,7 +323,7 @@ test("in production it is all Python's, built, and cached", async ({
   }
   expect(sockets).toEqual([])
   // Each cached by its file: asked again, only whether it changed
-  for (const url of [own[0], `${library}mumulib.mjs`]) {
+  for (const url of [entry!, `${library}mumulib.mjs`]) {
     const first = await page.request.get(url)
     const etag = first.headers()['etag']
     expect(first.headers()['cache-control']).toBe('no-cache')

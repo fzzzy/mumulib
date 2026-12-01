@@ -100,6 +100,9 @@ dist: node_modules
 	rm -rf py/mumulib/browser
 	cp -R ts/dist/browser/src py/mumulib/browser
 	mv py/mumulib/browser/index.mjs py/mumulib/browser/mumulib.mjs
+	rm -rf py/mumulib/npm
+	mkdir py/mumulib/npm
+	cp -R ts/package.json ts/LICENSE ts/dist py/mumulib/npm/
 
 python-sync:
 	uv sync --project py $(UV_FLAGS)

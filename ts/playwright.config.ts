@@ -22,6 +22,14 @@ const LIVE_PORTS = {
   webkit: '5764',
 }
 
+// The greeting example from the README, py/fixtures/greeting.py. Each
+// browser and mode gets its own server, because every open page sees a
+// change to the greeting.
+const GREETING_PORTS = {
+  development: { chromium: '5766', webkit: '5767' },
+  production: { chromium: '5768', webkit: '5769' },
+}
+
 // A Python example in a directory of its own, emptied first: it keeps its
 // objects in var/data there, and each run starts from none
 const pythonExample = (name: string, directory: string, port: string) =>
@@ -146,5 +154,18 @@ export default defineConfig({
       timeout: 120_000,
       env: { MUMULIB_DEVELOPMENT: '' },
     },
+    // In production, these servers use the build that the notes server's
+    // command makes. That works because a server reads a page from
+    // ts/build/pages only when it's requested, and no test starts until
+    // every server is up.
+    ...Object.entries(GREETING_PORTS).flatMap(([mode, ports]) =>
+      Object.entries(ports).map(([project, port]) => ({
+        command: pythonExample('greeting', `greeting-${mode}-${project}`, port),
+        url: `http://127.0.0.1:${port}/greeting.json`,
+        reuseExistingServer: !process.env.CI,
+        timeout: 120_000,
+        env: { MUMULIB_DEVELOPMENT: mode === 'development' ? '1' : '' },
+      })),
+    ),
   ],
 })

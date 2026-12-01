@@ -183,3 +183,5 @@ coverage-frontend
 
 # The browser build, copied into the Python package by make dist
 py/mumulib/browser/
+# The npm package, also copied in by make dist, for npm to install from
+py/mumulib/npm/
