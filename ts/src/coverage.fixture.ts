@@ -4,7 +4,7 @@ import * as path from 'node:path'
 
 // Where each test saves its page's coverage for nyc. The dev server that the
 // tests start instruments src/, so the pages collect istanbul's counters.
-const COVERAGE_DIR = path.join(__dirname, '..', '.nyc_output')
+const COVERAGE_DIR = path.join(import.meta.dirname, '..', '.nyc_output')
 
 // Playwright's `test`, extended to save each page's coverage after the test.
 export const test = base.extend<{ saveCoverage: void }>({

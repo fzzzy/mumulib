@@ -98,7 +98,7 @@ build: python-sync dist pages
 # The entry, index.mjs, is renamed mumulib.mjs, because a file named index
 # is served at its directory's slash, not under its own name. No module
 # imports it. Also copy the whole npm package into the Python package.
-dist: node_modules
+dist: node_modules ts/README.md py/README.md
 	$(NPM) run build
 	rm -rf py/mumulib/browser
 	cp -R ts/dist/browser/src py/mumulib/browser
@@ -107,7 +107,12 @@ dist: node_modules
 	mkdir py/mumulib/npm
 	cp -R ts/package.json ts/LICENSE ts/dist py/mumulib/npm/
 
-python-sync:
+# The README, copied into each package for npm's and PyPI's pages. The
+# Python package names it as its readme, so it is there before uv builds it.
+ts/README.md py/README.md: README.md
+	cp README.md $@
+
+python-sync: py/README.md
 	uv sync --project py $(UV_FLAGS)
 
 node_modules: ts/node_modules
@@ -256,7 +261,7 @@ server-exists:
 # .DS_Store files.
 clean:
 	rm -rf var ts/node_modules ts/dist ts/build ts/.nyc_output ts/coverage-frontend \
-		ts/test-results ts/playwright-report \
+		ts/test-results ts/playwright-report ts/README.md py/README.md \
 		py/.venv py/.coverage py/.pytest_cache py/mumulib.egg-info py/mumulib/browser \
 		.ruff_cache py/.ruff_cache
 	find py -name __pycache__ -prune -exec rm -rf {} +

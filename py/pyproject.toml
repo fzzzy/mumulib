@@ -4,11 +4,12 @@ build-backend = "uv_build"
 
 [project]
 name = "mumulib"
-version = "2.0.0a1"
+version = "2.0.0"
 authors = [
   { name="Donovan Preston", email="46048+fzzzy@users.noreply.github.com" },
 ]
-description = "There is no library, squared"
+description = "mumulib builds web pages from single-file components and an app that keeps their state, with templates in plain HTML, and serves them from Python."
+readme = "README.md"
 requires-python = ">=3.14"
 dependencies = [
     "aiofiles>=24.1.0",
@@ -20,10 +21,10 @@ dependencies = [
 ]
 classifiers = [
     "Programming Language :: Python :: 3",
-    "License :: OSI Approved :: MIT License",
     "Operating System :: OS Independent",
 ]
-license = {file = "LICENSE"}
+license = "MIT"
+license-files = ["LICENSE"]
 
 [project.optional-dependencies]
 dev = [

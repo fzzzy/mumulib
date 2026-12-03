@@ -96,7 +96,7 @@ test.describe('The server library plugin', () => {
   test("package.json exports each part, and the build's list is the same", () => {
     const { exports } = JSON.parse(
       fs.readFileSync(
-        path.join(__dirname, '..', '..', 'package.json'),
+        path.join(import.meta.dirname, '..', '..', 'package.json'),
         'utf-8',
       ),
     )

@@ -24,7 +24,11 @@
  *   clones.
  */
 
-import morphdom from 'morphdom'
+import morphdomModule from 'morphdom'
+// morphdom is CommonJS, but its types say it has an ES default export, so
+// to TypeScript under NodeNext the default import is its whole module. It is
+// the function itself, both bundled and in Node.
+const morphdom = morphdomModule as unknown as typeof morphdomModule.default
 
 const TEMPLATE = document.body.cloneNode(true) as HTMLElement
 

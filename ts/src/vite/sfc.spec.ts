@@ -1,11 +1,15 @@
 import * as fs from 'node:fs'
 import * as path from 'node:path'
-import { createCoverageMap } from 'istanbul-lib-coverage'
-import { createSourceMapStore } from 'istanbul-lib-source-maps'
+// Both are CommonJS, whose named exports an ES module cannot import by name
+import libCoverage from 'istanbul-lib-coverage'
+import libSourceMaps from 'istanbul-lib-source-maps'
 import { test, expect } from '../coverage.fixture'
 
+const { createCoverageMap } = libCoverage
+const { createSourceMapStore } = libSourceMaps
+
 const COUNTER = path.join(
-  __dirname,
+  import.meta.dirname,
   '..',
   '..',
   'fixtures',

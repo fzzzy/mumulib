@@ -35,6 +35,10 @@ jobs:
       - name: Check the browser build is in the Python package
         run: test -f py/mumulib/browser/mumulib.mjs
 
+      # Each package's page on npm and PyPI is its README
+      - name: Check the README is in each package
+        run: test -f ts/README.md && test -f py/README.md
+
       - name: Publish to npm
         run: npm publish
         working-directory: ts

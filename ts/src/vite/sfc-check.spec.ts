@@ -4,8 +4,8 @@ import * as os from 'node:os'
 import * as path from 'node:path'
 import { test, expect } from '@playwright/test'
 
-const ROOT = path.join(__dirname, '..', '..')
-const FIXTURES = path.join(__dirname, 'test_fixtures')
+const ROOT = path.join(import.meta.dirname, '..', '..')
+const FIXTURES = path.join(import.meta.dirname, 'test_fixtures')
 
 function check(...paths: string[]) {
   const run = spawnSync('node', ['src/vite/sfc-check.mjs', ...paths], {
@@ -73,7 +73,7 @@ test.describe('Mumulib single-file component type checking', () => {
     const config = JSON.parse(
       fs.readFileSync(path.join(FIXTURES, 'typed', 'tsconfig.json'), 'utf-8'),
     )
-    config.include = ['*.ts', path.join(__dirname, 'sfc-client.d.ts')]
+    config.include = ['*.ts', path.join(import.meta.dirname, 'sfc-client.d.ts')]
     fs.writeFileSync(tsconfig, JSON.stringify(config))
     try {
       const run = check('--project', tsconfig, '--declarations', typed)
