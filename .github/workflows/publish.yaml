@@ -8,6 +8,11 @@ on:
 jobs:
   build-and-publish:
     runs-on: ubuntu-latest
+    # id-token lets npm's trusted publishing take this workflow's GitHub
+    # identity in place of a token
+    permissions:
+      contents: read
+      id-token: write
 
     steps:
       - name: Check out repository
@@ -39,11 +44,12 @@ jobs:
       - name: Check the README is in each package
         run: test -f ts/README.md && test -f py/README.md
 
+      # Trusted publishing, so no token: npm takes this workflow's GitHub
+      # identity, and adds provenance. Needs npm 11.5.1 or later, which Node
+      # 26 has
       - name: Publish to npm
         run: npm publish
         working-directory: ts
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 
       - name: Publish to pypi
         run: |
