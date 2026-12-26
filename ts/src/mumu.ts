@@ -71,9 +71,11 @@
  *
  * Its own elements. `data-ref="name"` puts an element in `this.refs`. A
  * component can do what it likes with its own elements; only the state is
- * off limits. `onMount()`, if the component has one, is called once, when
- * the component first appears, for example to open its dialog. `onRender()`
- * is called after every render, for example to redraw a canvas.
+ * off limits. Lifecycle methods are declared on `Mumu` and overridden as
+ * needed: `onMount()` runs when the component appears (and may return a
+ * cleanup function to run on unmount), `onUnmount()` runs when it leaves
+ * the page, `onRender()` runs after every render, and `onUpdate(prevState)`
+ * runs after each render caused by a state change.
  *
  * Define the elements before anything creates one. If an element is created
  * and its state set before customElements.define, those values would hide
@@ -316,7 +318,7 @@ const EVENTS = new Set([
 ])
 
 /** Component methods that get called, but don't handle an event. */
-const LIFECYCLE = new Set(['onMount', 'onRender'])
+const LIFECYCLE = new Set(['onMount', 'onUnmount', 'onRender', 'onUpdate'])
 
 /** What the element gives its delegate: the state, and a way to emit events. */
 interface Link {
@@ -414,6 +416,18 @@ export class Mumu<
   protected get refs(): R {
     return links.get(this)!.refs as R
   }
+
+  /** Called when the component appears in the page. May return a cleanup function. */
+  onMount(): void | (() => void) {}
+
+  /** Called when the component leaves the page. */
+  onUnmount(): void {}
+
+  /** Called after every render, including the initial mount render. */
+  onRender(): void {}
+
+  /** Called after a render caused by a state change, with the previous frozen state. */
+  onUpdate(_prevState: Readonly<S>): void {}
 }
 
 type Delegate = typeof Mumu<object, object>
@@ -525,8 +539,10 @@ interface Shape {
   rows: Map<string, Element>
   props: string[]
   handlers: [string, string][]
-  onMount: (() => void) | undefined
+  onMount: (() => void | (() => void)) | undefined
+  onUnmount: (() => void) | undefined
   onRender: (() => void) | undefined
+  onUpdate: ((prevState: Readonly<object>) => void) | undefined
 }
 
 /**
@@ -577,8 +593,12 @@ function shapeOf(component: Delegate, markup: ParentNode): Shape {
     rows,
     props,
     handlers,
-    onMount: properties.get('onMount')?.value as (() => void) | undefined,
+    onMount: properties.get('onMount')?.value as
+      (() => void | (() => void)) | undefined,
+    onUnmount: properties.get('onUnmount')?.value as (() => void) | undefined,
     onRender: properties.get('onRender')?.value as (() => void) | undefined,
+    onUpdate: properties.get('onUpdate')?.value as
+      ((prevState: Readonly<object>) => void) | undefined,
   }
 }
 
@@ -648,6 +668,8 @@ class View {
   readonly delegate: Mumu<object, object>
   readonly link: Link
   #root: Element | ShadowRoot | null = null
+  #mounted = false
+  #cleanup: (() => void) | undefined
   // The value each data-prop property was last set to, per element.
   #set = new WeakMap<Element, Map<string, unknown>>()
   // The value each slot was last filled with.
@@ -675,7 +697,7 @@ class View {
    * appeared.
    */
   attach(root: Element | ShadowRoot): void {
-    const { name, handlers, onMount } = this.shape
+    const { name, handlers } = this.shape
     this.#root = root
     for (const el of Array.from(root.querySelectorAll('[data-ref]'))) {
       if (!el.closest('[data-pat]'))
@@ -706,15 +728,44 @@ class View {
     // For markup in the page, the state module leaves its this.* controls alone.
     if (root instanceof Element) claimed.add(root)
     this.render()
-    // Let the component set up its own elements as it appears, for example
-    // by opening its dialog. Do this before autofocus, which can't reach into
-    // a dialog that's still closed.
-    if (typeof onMount === 'function') onMount.call(this.delegate)
+    this.mount()
     // An element marked autofocus in the template gets the focus when the
     // component first appears. This works through a child component too,
     // which passes the focus on to its own element.
     const autofocus = root.querySelector('[autofocus]')
     if (autofocus instanceof HTMLElement) autofocus.focus()
+  }
+
+  /**
+   * Tell the component it is in the page, if it isn't mounted already. Runs
+   * before autofocus on first attach (so it can open a dialog that autofocus
+   * reaches into), and again if a disconnected element is re-connected later.
+   */
+  mount(): void {
+    if (this.#mounted) return
+    this.#mounted = true
+    const { onMount } = this.shape
+    if (typeof onMount === 'function') {
+      const cleanup = onMount.call(this.delegate)
+      if (typeof cleanup === 'function') this.#cleanup = cleanup
+    }
+  }
+
+  /**
+   * Tell the component it has left the page, running any cleanup function
+   * returned by `onMount()` and then `onUnmount()`. Safe to call more than once.
+   */
+  unmount(): void {
+    if (!this.#mounted) return
+    this.#mounted = false
+    const cleanup = this.#cleanup
+    this.#cleanup = undefined
+    try {
+      cleanup?.()
+    } finally {
+      const { onUnmount } = this.shape
+      if (typeof onUnmount === 'function') onUnmount.call(this.delegate)
+    }
   }
 
   /**
@@ -726,14 +777,15 @@ class View {
   set(change: Record<string, unknown>): void {
     const state = this.link.state as Record<string, unknown>
     if (Object.keys(change).every((key) => state[key] === change[key])) return
+    const prevState = this.link.state
     this.link.state = Object.freeze({ ...state, ...change })
-    this.render()
+    this.render(prevState)
   }
 
-  render(): void {
+  render(prevState?: Readonly<object>): void {
     const root = this.#root
     if (!root) return
-    const { name, slots, rows, props, onRender } = this.shape
+    const { name, slots, rows, props, onRender, onUpdate } = this.shape
     const state = this.link.state as Record<string, Pattern>
     const delegate = this.delegate as unknown as Record<string, Pattern>
     const values: Record<string, Pattern> = {}
@@ -789,6 +841,13 @@ class View {
     // example to redraw a canvas. Rows that are still being filled might not
     // be in place yet.
     if (typeof onRender === 'function') onRender.call(this.delegate)
+    if (
+      prevState !== undefined &&
+      this.#mounted &&
+      typeof onUpdate === 'function'
+    ) {
+      onUpdate.call(this.delegate, prevState)
+    }
   }
 
   /**
@@ -1110,6 +1169,7 @@ export function mumuElement(
       // a shadow root can't be attached twice.
       if (this.#view.attached) {
         this.#view.render()
+        this.#view.mount()
         return
       }
       // With delegatesFocus, focusing the element focuses the first focusable
@@ -1117,6 +1177,14 @@ export function mumuElement(
       const root = this.attachShadow({ mode: 'open', delegatesFocus: true })
       root.appendChild(component.template.content.cloneNode(true))
       this.#view.attach(root)
+    }
+
+    disconnectedCallback(): void {
+      // Defer unmount by a microtask so moving an element in the DOM
+      // (insertBefore / append) doesn't spuriously unmount and remount it.
+      queueMicrotask(() => {
+        if (!this.isConnected) this.#view.unmount()
+      })
     }
   }
 
@@ -1150,7 +1218,11 @@ export function mumuView<S extends object>(
   cls: Delegate,
   root: Element,
   commit?: (change: Partial<S>) => void,
-): { delegate: Mumu<S, object>; set(change: Partial<S>): void } {
+): {
+  delegate: Mumu<S, object>
+  set(change: Partial<S>): void
+  unmount(): void
+} {
   const shape = shapeOf(cls, root)
   const { delegate, link } = delegateFor(
     shape,
@@ -1164,5 +1236,6 @@ export function mumuView<S extends object>(
   return {
     delegate: delegate as Mumu<S, object>,
     set: (change) => view.set(change as Record<string, unknown>),
+    unmount: () => view.unmount(),
   }
 }

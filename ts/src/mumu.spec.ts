@@ -266,6 +266,133 @@ test.describe('Mumulib Mumu components', () => {
     expect(kept).toEqual({ before: true, moved: true, focused: true })
   })
 
+  test('lifecycle hooks run on mount, render, update, move, unmount, and remount', async ({
+    page,
+  }) => {
+    const log = await page.evaluate(async () => {
+      const tick = () => Promise.resolve()
+      type Api = typeof import('./index')
+      const { Mumu, mumuElement, mumuView } = (
+        window as unknown as { mumu: Api }
+      ).mumu
+
+      const events: string[] = []
+      const tpl = document.createElement('template')
+      tpl.innerHTML = '<span data-slot="count">0</span>'
+
+      customElements.define(
+        'my-life',
+        mumuElement(
+          class Life extends Mumu<{ count: number }> {
+            static template = tpl
+            static state = { count: 0 }
+
+            onMount(): () => void {
+              events.push(`mount:${this.state.count}`)
+              return () => events.push(`cleanup:${this.state.count}`)
+            }
+
+            onRender(): void {
+              events.push(`render:${this.state.count}`)
+            }
+
+            onUpdate(prev: Readonly<{ count: number }>): void {
+              events.push(`update:${prev.count}->${this.state.count}`)
+            }
+
+            onUnmount(): void {
+              events.push(`unmount:${this.state.count}`)
+            }
+          },
+        ),
+      )
+
+      const a = document.createElement('div')
+      const b = document.createElement('div')
+      document.body.append(a, b)
+
+      const el = document.createElement('my-life') as HTMLElement & {
+        count: number
+      }
+      a.append(el)
+      el.count = 1
+      // Setting same value triggers neither render nor update
+      el.count = 1
+
+      // Moving synchronously between containers must not unmount/remount
+      b.append(el)
+      await tick()
+
+      // Removing for real runs cleanup then onUnmount
+      el.remove()
+      await tick()
+
+      // Reconnecting after a true unmount remounts cleanly
+      a.append(el)
+      await tick()
+      el.count = 2
+      el.remove()
+      await tick()
+
+      // Base Mumu default lifecycle bodies are callable and mumuView.unmount() works
+      const viewEvents: string[] = []
+      const viewRoot = document.createElement('div')
+      viewRoot.innerHTML = '<p data-slot="n">0</p>'
+      document.body.append(viewRoot)
+      class Plain extends Mumu<{ n: number }> {
+        static state = { n: 0 }
+        onMount(): () => void {
+          super.onMount()
+          viewEvents.push('view:mount')
+          return () => viewEvents.push('view:cleanup')
+        }
+        onRender(): void {
+          super.onRender()
+          viewEvents.push(`view:render:${this.state.n}`)
+        }
+        onUpdate(prev: Readonly<{ n: number }>): void {
+          super.onUpdate(prev)
+          viewEvents.push(`view:update:${prev.n}->${this.state.n}`)
+        }
+        onUnmount(): void {
+          super.onUnmount()
+          viewEvents.push('view:unmount')
+        }
+      }
+      const view = mumuView<{ n: number }>(Plain, viewRoot)
+      view.set({ n: 5 })
+      view.unmount()
+      // Second unmount is a no-op
+      view.unmount()
+
+      return { events, viewEvents }
+    })
+
+    expect(log.events).toEqual([
+      'render:0',
+      'mount:0',
+      'render:1',
+      'update:0->1',
+      'render:1',
+      'cleanup:1',
+      'unmount:1',
+      'render:1',
+      'mount:1',
+      'render:2',
+      'update:1->2',
+      'cleanup:2',
+      'unmount:2',
+    ])
+    expect(log.viewEvents).toEqual([
+      'view:render:0',
+      'view:mount',
+      'view:render:5',
+      'view:update:0->5',
+      'view:cleanup',
+      'view:unmount',
+    ])
+  })
+
   test('a render writes only what changed', async ({ page }) => {
     const written = await page.evaluate(async () => {
       const settle = () => new Promise((r) => setTimeout(r, 50))
